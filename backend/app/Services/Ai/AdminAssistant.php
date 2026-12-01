@@ -61,7 +61,8 @@ class AdminAssistant
 
     public static function conversationFor(int $userId): AiConversation
     {
-        return AiConversation::where('user_id', $userId)->latest('id')->first()
+        // The chat used last, not the one created last: an admin may go back to an older room.
+        return AiConversation::where('user_id', $userId)->orderByDesc('updated_at')->orderByDesc('id')->first()
             ?? AiConversation::create(['user_id' => $userId]);
     }
 
