@@ -11,7 +11,7 @@ Kamu baru saja memesan {{ implode(' + ', $titles) }}, tapi pembayarannya belum s
 Kode voucher: {{ $code }}
 Potongan {{ $discount }} untuk pesanan ini, jadi total {{ $totalText }}.@if ($until) Kode berlaku sampai {{ $until }}.@endif
 
-Kodenya sudah terisi di halaman pembayaran lewat tautan di bawah.
+Buka tautan di bawah, lalu tekan "Pakai" pada voucher ini sebelum membayar.
 @else
 Total pesananmu {{ $totalText }}. Setelah bayar, materinya langsung terbuka dan bisa ditonton dari HP atau laptop.
 @endif

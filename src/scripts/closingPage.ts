@@ -36,7 +36,7 @@ if (root) {
     const code = document.createElement('strong');
     code.className = 'font-semibold text-accent';
     code.textContent = v.code;
-    text.append('Voucher ', code, `: ${v.text}. Terpasang otomatis saat kamu lanjut ke checkout.`);
+    text.append('Voucher ', code, `: ${v.text}. Tekan "Pakai" di halaman checkout untuk memasangnya.`);
     box.hidden = false;
     const urgency = document.querySelector<HTMLElement>('[data-cl-urgency]');
     if (urgency) {

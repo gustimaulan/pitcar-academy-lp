@@ -783,6 +783,8 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
   let course: CoursePrice | null = null;
   let offers: Offer[] = [];
   let featured: Featured | null = null;
+  // Where the coupon on show came from: the team's featured voucher, or a code in the link.
+  let offerSource: 'offer' | 'link' = 'offer';
   let applied: Applied | null = null;
 
   const selected = () =>
@@ -921,10 +923,34 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
       // The class still sells at the printed price, without the bundle.
     }
     updateTotal();
-    // A code in the link (a follow-up message, an ad, the admin's copy button) is applied for the buyer.
+    // A code in the link (a follow-up message, an ad, the admin's copy button) is offered as
+    // the coupon, not applied: the buyer decides by pressing "Pakai".
     const fromLink = params.get('voucher')?.trim();
-    if (fromLink) await applyVoucher(fromLink, 'link');
-    else renderVoucher();
+    if (fromLink) await offerFromLink(fromLink);
+    renderVoucher();
+  }
+
+  /** Checks the link's code for this basket and shows it as the coupon; a code that fails says why. */
+  async function offerFromLink(code: string) {
+    if (!course) return;
+    try {
+      const res = await fetch(`${api}/api/checkout/voucher`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, course: course.slug, addons: selected().map((o) => o.slug) }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok) {
+        // Shown with the discount this basket gets, so "Pakai, hemat" names the real amount.
+        featured = { code: body.code, label: body.label ?? null, type: 'fixed', amount: body.discount, max_discount: null, ends_at: body.ends_at ?? null, remaining: body.remaining ?? null };
+        offerSource = 'link';
+        return;
+      }
+      voucherInput.value = code.toUpperCase();
+      setError('voucher', res.status === 429 ? 'Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.' : body.message ?? 'Kode voucher dari tautan tidak bisa dipakai.');
+    } catch {
+      voucherInput.value = code.toUpperCase();
+    }
   }
 
   const voucherInput = $<HTMLInputElement>('[data-v-input]');
@@ -1027,7 +1053,7 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
       typedVoucher();
     }
   });
-  $('[data-v-use]').addEventListener('click', () => featured && applyVoucher(featured.code, 'offer'));
+  $('[data-v-use]').addEventListener('click', () => featured && applyVoucher(featured.code, offerSource));
   $('[data-v-remove]').addEventListener('click', () => {
     applied = null;
     voucherInput.value = '';
