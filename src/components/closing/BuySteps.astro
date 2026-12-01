@@ -1,0 +1,44 @@
+---
+/**
+ * What happens between this page and the first video, in the order the
+ * checkout actually runs. Numbered because the order is the information.
+ */
+import { contact } from '../../content.config';
+
+interface Props {
+  source: string;
+  checkoutUrl: string;
+}
+
+const { source, checkoutUrl } = Astro.props;
+const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURIComponent('Halo Pitcar Academy, saya mau tanya soal pembayaran kelas online.')}`;
+
+const steps = [
+  { title: 'Isi tiga data', text: 'Nama, email, dan nomor WhatsApp. Tidak perlu bikin akun dulu.' },
+  { title: 'Bayar lewat DOKU', text: 'Halaman pembayaran DOKU terbuka di checkout. Pilih metode yang tersedia di sana.' },
+  { title: 'Kelas langsung terbuka', text: 'Begitu pembayaran diterima, kamu masuk kelas dari halaman yang sama. Info masuknya juga dikirim ke emailmu.' },
+];
+---
+
+<section id="cara-beli" class="g-section scroll-mt-6" aria-labelledby="steps-title">
+  <div class="shell">
+    <div class="grid gap-6 lg:grid-cols-12 lg:items-end lg:gap-16">
+      <h2 id="steps-title" class="g-h2 lg:col-span-7">Dari tombol beli sampai video pertama.</h2>
+      <p class="leading-relaxed text-muted lg:col-span-5">
+        Kendala saat bayar? <a href={helpHref} target="_blank" rel="noopener" class="font-semibold text-body underline hover:text-accent" data-source-cta={`${source}_help`}>Chat admin di WhatsApp</a>.
+      </p>
+    </div>
+    <ol class="mt-10 grid border-t border-body md:grid-cols-3">
+      {steps.map((step, i) => (
+        <li class="flex gap-5 border-b border-line py-6 md:block md:border-b-0 md:border-r md:px-6 md:first:pl-0 md:last:border-r-0">
+          <span class="g-num w-8 shrink-0 text-5xl text-muted md:block md:w-auto lg:text-7xl" aria-hidden="true">{i + 1}</span>
+          <div>
+            <h3 class="g-h3 md:mt-4">{step.title}</h3>
+            <p class="mt-2 max-w-prose leading-relaxed text-muted">{step.text}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+    <a href={checkoutUrl} data-checkout data-source-cta={`${source}_steps`} class="btn btn-primary mt-10 w-full sm:w-auto">Mulai dari langkah 1</a>
+  </div>
+</section>

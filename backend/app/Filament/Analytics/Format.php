@@ -11,6 +11,8 @@ class Format
         '/kelas-online/' => 'Katalog kelas online',
         '/kelas-online-ac/' => 'Kelas AC mobil',
         '/kelas-online-inspeksi/' => 'Kelas inspeksi mobil bekas',
+        '/lp/kelas-ac/' => 'Kelas AC mobil (iklan v2)',
+        '/lp/kelas-inspeksi/' => 'Kelas inspeksi (iklan v2)',
         '/kelas-online-fundamental/' => 'Kelas fundamental',
         '/checkout/' => 'Checkout',
         '/faq/' => 'FAQ',

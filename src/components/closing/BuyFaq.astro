@@ -1,0 +1,28 @@
+---
+import type { FaqItem } from '../../content.config';
+
+interface Props {
+  items: FaqItem[];
+}
+
+const { items } = Astro.props;
+// The shared content file separates clauses with a long dash; these pages use a comma.
+const tidy = (text: string) => text.replaceAll(' — ', ', ');
+---
+
+<section id="faq" class="g-section scroll-mt-6" aria-labelledby="faq-title">
+  <div class="shell grid gap-10 lg:grid-cols-12 lg:gap-16">
+    <h2 id="faq-title" class="g-h2 lg:col-span-4">Yang biasa ditanyakan sebelum beli</h2>
+    <div class="border-t border-body lg:col-span-8">
+      {items.map((faq) => (
+        <details name="faq" class="group border-b border-line">
+          <summary class="flex min-h-11 list-none items-start justify-between gap-6 py-5 text-lg font-semibold leading-snug transition-colors hover:text-accent">
+            {tidy(faq.question)}
+            <svg aria-hidden="true" class="mt-1 h-5 w-5 shrink-0 text-muted transition-transform duration-200 group-open:rotate-45" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>
+          </summary>
+          <p class="max-w-prose pb-6 leading-relaxed text-muted">{tidy(faq.answer)}</p>
+        </details>
+      ))}
+    </div>
+  </div>
+</section>
