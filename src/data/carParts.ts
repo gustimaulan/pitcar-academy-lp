@@ -8,7 +8,7 @@ import { livePriceAttrs } from '../lib/livePrices';
  * dari prinsip kerja umum kendaraan, belum ditinjau trainer Pitcar.
  *
  * `program` hanya boleh menunjuk materi yang benar-benar tercantum di
- * `packages[].materials` atau kelas online yang sudah dijual. Kurikulum yang
+ * `packages[].materials` atau kelas online yang sudah dijual, atau memakai `program.note`. Kurikulum yang
  * tercantum adalah mobil bensin EFI, jadi komponen khusus karburator dan diesel
  * memakai `program.note` dan tidak mengklaim ada materinya.
  */
@@ -140,7 +140,7 @@ export const carParts: CarPart[] = [
       'Putaran diteruskan ke roda penggerak lewat poros dan gardan.',
     ],
     symptom: 'Gigi sulit masuk atau bunyi kasar saat pindah gigi sering terkait kopling atau oli transmisi.',
-    program: { interest: 'advanced', level: 'Advance', material: 'Sistem Transmisi' },
+    program: { interest: 'advanced', level: 'Advanced', material: 'Sistem Transmisi', note: 'Cakupan materi transmisi disusun saat konsultasi, karena training privat dan semi privat mengikuti kebutuhan peserta.' },
   },
   {
     id: 'suspensi',
@@ -155,7 +155,7 @@ export const carParts: CarPart[] = [
       'Bodi tetap stabil, ban kembali menapak di jalan.',
     ],
     symptom: 'Mobil terus mengayun setelah melewati polisi tidur menandakan shock absorber sudah lemah.',
-    program: { interest: 'advanced', level: 'Advance', material: 'Sistem Suspensi' },
+    program: { interest: 'advanced', level: 'Advanced', material: 'Sistem Suspensi', note: 'Cakupan materi suspensi disusun saat konsultasi, karena training privat dan semi privat mengikuti kebutuhan peserta.' },
   },
   {
     id: 'mesin-diesel',
@@ -172,9 +172,9 @@ export const carParts: CarPart[] = [
     symptom: 'Asap hitam pekat, susah hidup saat dingin, atau tenaga hilang biasanya mengarah ke injektor, filter solar, atau kompresi.',
     program: {
       interest: 'advanced',
-      level: 'Advance',
-      material: 'Overhaul Engine',
-      note: 'Kurikulum yang tercantum berfokus pada mobil bensin EFI. Prinsip overhaul mesin dipelajari di level Advance; tanyakan ke tim kami apakah unit diesel ikut dipraktikkan di angkatanmu.',
+      level: 'Advanced',
+      material: 'Diagnosis Mesin',
+      note: 'Kurikulum yang tercantum berfokus pada mobil bensin EFI. Karena training privat dan semi privat disusun sesuai kebutuhan, tanyakan saat konsultasi apakah mesin diesel bisa ikut dipraktikkan.',
     },
   },
   {
@@ -194,7 +194,7 @@ export const carParts: CarPart[] = [
       interest: 'basic',
       level: 'Basic',
       material: 'Tune Up Mesin',
-      note: 'Kurikulum yang tercantum berfokus pada mobil bensin EFI. Tanyakan ke tim kami apakah setelan karburator ikut dibahas di materi Tune Up Mesin angkatanmu.',
+      note: 'Kurikulum yang tercantum berfokus pada mobil bensin EFI. Tanyakan ke tim kami apakah setelan karburator ikut dibahas di materi Tune Up Mesin saat konsultasi.',
     },
   },
   {
@@ -232,9 +232,9 @@ export const carParts: CarPart[] = [
     symptom: 'Asap hitam, mesin pincang, atau susah hidup pada diesel lama sering berasal dari nozzle yang menetes, timing pompa yang bergeser, atau udara di jalur solar.',
     program: {
       interest: 'advanced',
-      level: 'Advance',
-      material: 'Troubleshooting Lanjutan',
-      note: 'Kurikulum yang tercantum berfokus pada mobil bensin EFI. Tanyakan ke tim kami apakah diesel konvensional ikut dibahas di angkatanmu.',
+      level: 'Advanced',
+      material: 'Diagnosis dengan Scanner',
+      note: 'Kurikulum yang tercantum berfokus pada mobil bensin EFI. Tanyakan saat konsultasi apakah diesel konvensional bisa ikut dibahas.',
     },
   },
   {
@@ -252,9 +252,9 @@ export const carParts: CarPart[] = [
     symptom: 'Perpindahan gigi menghentak, putaran mesin naik tanpa diikuti laju, atau telat masuk gigi sering terkait oli transmisi (ATF), solenoid, atau kopling yang aus.',
     program: {
       interest: 'advanced',
-      level: 'Advance',
+      level: 'Advanced',
       material: 'Sistem Transmisi',
-      note: 'Advance, materi Sistem Transmisi. Tanyakan ke tim kami apakah transmisi otomatis ikut dipraktikkan di angkatanmu.',
+      note: 'Cakupan materi transmisi otomatis disusun saat konsultasi, karena training privat dan semi privat mengikuti kebutuhan peserta.',
     },
   },
 ];

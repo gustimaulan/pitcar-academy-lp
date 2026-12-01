@@ -4,59 +4,37 @@ export const collections = {
   // Content data — semua info bisnis di sini
 };
 
-// Package data
+/**
+ * Offline training levels, as on the December 2026 poster ("Program Training
+ * Mekanik Mobil, sekarang privat & semi privat"). Training now runs on demand:
+ * private (1-on-1) or semi-private (a small class), scheduled around the
+ * participant and the trainer. Duration and fee are set per participant at
+ * consultation, so no price, hour count or batch date is published here.
+ */
 export interface PackageItem {
-  id: string;
+  /** Value of `data-program-interest` on the lead form; the backend knows these ids. */
+  id: 'basic' | 'advanced' | 'professional';
   level: string;
+  /** The level's focus, as the poster names it. */
   name: string;
   subtitle: string;
   description: string;
-  price: string;
-  priceDisplay: string;
-  strikePriceDisplay?: string;
-  /**
-   * Steps down to the package price, each crossed out and labelled. Every
-   * figure here must be derivable from the other cards on the same screen —
-   * that is what stops it reading as invented. For Professional:
-   * Rp7.500.000 x 2 = Rp15.000.000 normal, Rp5.000.000 x 2 = Rp10.000.000
-   * at the current price.
-   *
-   * !! VERIFY whenever any price changes.
-   */
-  priceLadder?: { label: string; value: string }[];
-  savingsNote?: string;
-  scarcityNote?: string;
   duration: string;
-  hours: string;
-  ojt: string;
   certificate: string;
-  kickOff: string;
+  /** Topics the level covers. Car parts on the homepage may only cite these. */
   materials: string[];
   outcomes: string[];
-  highlight?: boolean;
-  badge?: string;
-  image?: string;
 }
 
 export const packages: PackageItem[] = [
   {
     id: 'basic',
-    level: 'BASIC',
-    name: 'Mechanic Level 1 — Maintenance',
-    subtitle: 'Cocok untuk kamu yang ingin membangun fundamental sebagai mekanik.',
-    description:
-      'Program dasar untuk membangun kompetensi perawatan berkala, tune up, dan diagnosa dasar EFI.',
-    price: '5000000',
-    priceDisplay: 'Rp 5.000.000',
-    strikePriceDisplay: 'Rp 7.500.000',
-    savingsNote: 'Harga khusus angkatan pertama',
-    scarcityNote: 'Berlaku selama kuota angkatan pertama masih tersedia.',
-    duration: '1 Bulan',
-    hours: '104 Jam',
-    ojt: '2 Bulan OJT Bengkel',
-    certificate: 'Sertifikat Kelulusan Pitcar Academy — Level 1',
-    kickOff: 'Oktober 2026',
-    image: '/pkg-basic.png',
+    level: 'Basic',
+    name: 'Fondasi Mekanik Mobil',
+    subtitle: 'Untuk pemula yang ingin membangun dasar sebagai mekanik.',
+    description: 'Mengenal sistem kendaraan, dasar mekanik dan kelistrikan, sampai praktik dasar perawatan dan servis.',
+    duration: 'Disesuaikan, hasil konsultasi',
+    certificate: 'Sertifikat Pitcar Academy, level Basic',
     materials: [
       'Maintenance Mobil Bensin EFI',
       'Tune Up Mesin',
@@ -66,80 +44,69 @@ export const packages: PackageItem[] = [
       'Basic EFI & Scanner',
     ],
     outcomes: [
-      'Memahami kerja kendaraan & komponen utama',
-      'Melakukan perawatan berkala & tune up',
-      'Menggunakan alat pemeriksaan & scanner dasar',
-      'Memiliki etos kerja & standar bengkel nyata',
+      'Pengenalan sistem kendaraan',
+      'Dasar mekanik dan kelistrikan',
+      'Pengenalan sistem EFI',
+      'Praktik dasar perawatan dan servis',
     ],
   },
   {
     id: 'advanced',
-    level: 'ADVANCE',
-    name: 'Mechanic Level 2 — General Repair',
-    subtitle: 'Untuk kamu yang sudah memiliki fundamental otomotif dan ingin meningkatkan kemampuan.',
-    description:
-      'Fokus pada pekerjaan general repair, sistem mekanikal utama, dan overhaul mesin.',
-    price: '5000000',
-    priceDisplay: 'Rp 5.000.000',
-    strikePriceDisplay: 'Rp 7.500.000',
-    savingsNote: 'Harga khusus angkatan pertama',
-    scarcityNote: 'Berlaku selama kuota angkatan pertama masih tersedia.',
-    duration: '1 Bulan',
-    hours: '104 Jam',
-    ojt: '2 Bulan OJT Bengkel',
-    certificate: 'Sertifikat Kelulusan Pitcar Academy — Level 2',
-    kickOff: 'November 2026',
-    image: '/pkg-advanced.png',
+    level: 'Advanced',
+    name: 'Diagnosis & Troubleshooting',
+    subtitle: 'Untuk yang sudah punya dasar dan ingin tajam membaca kerusakan.',
+    description: 'Pendalaman EFI dan sensor, diagnosis dengan scanner, dan analisis data untuk menangani kerusakan.',
+    duration: 'Disesuaikan, hasil konsultasi',
+    certificate: 'Sertifikat Pitcar Academy, level Advanced',
     materials: [
-      'General Repair Kendaraan',
-      'Sistem Transmisi',
-      'Sistem Kemudi (Steering)',
-      'Sistem Suspensi',
-      'Overhaul Engine',
-      'Troubleshooting Lanjutan',
+      'Sistem EFI & Sensor',
+      'Diagnosis dengan Scanner',
+      'Analisis Data & Penanganan Kerusakan',
+      'Studi Kasus di Workshop',
     ],
     outcomes: [
-      'Menganalisis & merawat sistem general repair',
-      'Melakukan overhaul engine sesuai standar',
-      'Melakukan troubleshooting komponen mekanikal',
-      'Siap menangani problem perbaikan di bengkel',
+      'Pendalaman sistem EFI dan sensor',
+      'Teknik diagnosis dengan scanner',
+      'Analisis data dan penanganan kerusakan',
+      'Studi kasus nyata di workshop',
     ],
   },
   {
     id: 'professional',
-    level: 'PROFESSIONAL',
-    name: 'Mechanic Level 1 + Level 2',
-    subtitle: 'Program lengkap untuk membangun kompetensi Maintenance dan General Repair sekaligus.',
-    description:
-      'Mencakup seluruh materi Level 1 & Level 2 untuk menguasai kompetensi mekanik secara menyeluruh.',
-    price: '8500000',
-    priceDisplay: 'Rp 8.500.000',
-    priceLadder: [
-      { label: 'Harga normal 2 program', value: 'Rp 15.000.000' },
-      { label: 'Beli terpisah sekarang', value: 'Rp 10.000.000' },
-    ],
-    savingsNote: 'Hemat Rp6.500.000 dari harga normal',
-    scarcityNote: 'Berlaku selama kuota angkatan pertama masih tersedia.',
-    duration: '2 Bulan',
-    hours: '208 Jam',
-    ojt: '2 Bulan OJT Bengkel',
-    certificate: 'Sertifikat Kelulusan Pitcar Academy — Professional',
-    kickOff: 'Oktober 2026',
-    image: '/pkg-professional.png',
+    level: 'Professional',
+    name: 'Penanganan Kasus & Kompetensi Siap Kerja',
+    subtitle: 'Untuk mekanik yang ingin siap menangani kasus nyata dengan standar bengkel profesional.',
+    description: 'Diagnosis lanjutan, penanganan kasus real di lapangan, dan standar kerja bengkel profesional.',
+    duration: 'Disesuaikan, hasil konsultasi',
+    certificate: 'Sertifikat Pitcar Academy, level Professional',
     materials: [
-      'Seluruh Materi Level 1 Maintenance',
-      'Seluruh Materi Level 2 General Repair',
-      'Diagnosa Kompleks & Troubleshooting',
-      'Pembentukan Karakter & Disiplin Industri',
+      'Diagnosis Lanjutan & Kompleks',
+      'Penanganan Kasus Real di Lapangan',
+      'Standarisasi Kerja Bengkel Profesional',
+      'Persiapan Karier Mekanik',
     ],
     outcomes: [
-      'Menguasai maintenance & general repair menyeluruh',
-      'Memiliki 2 bulan pengalaman OJT langsung di bengkel',
-      'Siap mengikuti seleksi rekrutmen jaringan PITCAR',
+      'Diagnosis lanjutan dan kompleks',
+      'Penanganan kasus real di lapangan',
+      'Standarisasi kerja bengkel profesional',
+      'Persiapan karier atau peningkatan kompetensi mekanik',
     ],
-    highlight: true,
-    badge: 'Program Paling Lengkap',
   },
+];
+
+/** How training runs now, from the same poster. */
+export const trainingFormats = [
+  { title: 'Privat', detail: 'Satu peserta, satu trainer. Materi dan tempo mengikuti kebutuhanmu.' },
+  { title: 'Semi privat', detail: 'Kelas kecil. Cocok untuk beberapa teman atau tim bengkel yang belajar bersama.' },
+];
+
+export const trainingMethods = ['Teori aplikatif', 'Praktik langsung', 'Studi kasus nyata', 'Evaluasi dan assessment'];
+
+export const trainingResults = [
+  'Pemahaman sistem kendaraan yang lebih dalam',
+  'Kemampuan diagnosis dan troubleshooting',
+  'Pengalaman praktik langsung di bengkel',
+  'Sertifikat resmi Pitcar Academy, sesuai level yang diikuti',
 ];
 
 // Advantage / USP data matching draft-revision.md
@@ -190,44 +157,39 @@ export interface FaqItem {
 
 export const faqs: FaqItem[] = [
   {
-    question: 'Apakah harus lulusan SMK Otomotif?',
+    question: 'Apa beda privat dan semi privat?',
     answer:
-      'Tidak. Program Basic dapat diikuti oleh siapa saja yang ingin memulai dan membangun fundamental otomotif dari awal.',
+      'Privat berarti satu peserta dengan satu trainer, materi dan temponya mengikuti kebutuhanmu. Semi privat adalah kelas kecil, cocok untuk beberapa teman atau tim bengkel yang ingin belajar bersama.',
   },
   {
-    question: 'Apa perbedaan Basic dan Advance?',
+    question: 'Kapan jadwal trainingnya?',
     answer:
-      'Program Basic berfokus pada Maintenance (Perawatan Berkala, Tune Up, EFI Dasar), sedangkan Advance berfokus pada General Repair (Overhaul, Transmisi, Suspensi, Steering).',
+      'Tidak ada batch dengan tanggal tetap. Jadwal dibicarakan saat konsultasi, menyesuaikan ketersediaan peserta dan trainer.',
   },
   {
-    question: 'Saya ingin belajar keduanya. Program mana yang sebaiknya dipilih?',
+    question: 'Berapa lama dan berapa biayanya?',
     answer:
-      'Program Professional mencakup Level 1 dan Level 2 sekaligus, total 208 jam pembelajaran dan 2 bulan OJT. Dibanding mengambil Basic dan Advance terpisah pada harga angkatan pertama, Professional lebih hemat Rp1.500.000; dibanding harga normal kedua program, hemat Rp6.500.000.',
+      'Durasi dan biaya disesuaikan dengan level, format (privat atau semi privat), dan kebutuhanmu. Education Consultant menjelaskan rinciannya saat konsultasi, termasuk opsi pembayaran bertahap.',
   },
   {
-    question: 'Di mana OJT dilakukan?',
+    question: 'Saya belum punya dasar otomotif. Mulai dari level apa?',
     answer:
-      'OJT dilaksanakan langsung di lingkungan bengkel yang ditentukan oleh jaringan Pitcar Academy.',
+      'Dari Basic. Level ini dimulai dari pengenalan sistem kendaraan, dasar mekanik dan kelistrikan, sampai praktik dasar perawatan dan servis. Kalau ragu, konsultan membantu menilai level yang pas.',
   },
   {
-    question: 'Apakah setelah lulus pasti bekerja di PITCAR?',
+    question: 'Apa beda Basic, Advanced, dan Professional?',
     answer:
-      'Tidak ada jaminan langsung diterima kerja. Namun peserta dengan kompetensi, attitude, dan performa yang memenuhi standar dapat memperoleh prioritas kesempatan mengikuti proses rekrutmen sesuai kebutuhan jaringan PITCAR.',
+      'Basic membangun fondasi mekanik mobil. Advanced fokus pada diagnosis dan troubleshooting: EFI dan sensor, scanner, dan analisis data. Professional fokus pada penanganan kasus nyata dan standar kerja bengkel profesional.',
   },
   {
-    question: 'Apakah bisa mencicil biaya pendidikan?',
+    question: 'Apakah bisa untuk tim bengkel saya?',
     answer:
-      'Skema dan pilihan pembayaran dapat ditanyakan langsung kepada tim pendaftaran kami via WhatsApp.',
+      'Bisa. Format semi privat cocok untuk tim bengkel. Ceritakan jumlah orang dan kebutuhan timmu saat konsultasi supaya materi dan jadwalnya disusun sesuai.',
   },
   {
-    question: 'Apakah disediakan Mess?',
+    question: 'Di mana praktiknya?',
     answer:
-      'Free Mess hanya berlaku untuk 10 pendaftar tercepat saja. Segera daftarkan diri Anda melalui WhatsApp untuk memastikan kuota.',
-  },
-  {
-    question: 'Berapa lama program berlangsung?',
-    answer:
-      'Basic dan Advance masing-masing 104 jam kelas dan praktik, Professional 208 jam. Setelahnya ada 2 bulan OJT di bengkel jaringan PITCAR.',
+      'Praktik dilakukan langsung di bengkel PITCAR. Detail lokasi dikonfirmasi saat konsultasi.',
   },
   {
     question: 'Apakah tools harus membawa sendiri?',
@@ -237,7 +199,12 @@ export const faqs: FaqItem[] = [
   {
     question: 'Sertifikat apa yang didapat?',
     answer:
-      'Sertifikat Kelulusan Pitcar Academy sesuai program yang diambil, diberikan kepada peserta yang memenuhi standar teori, praktik, attitude, dan assessment. Ini bukan sertifikasi kompetensi nasional BNSP/LSP.',
+      'Sertifikat resmi Pitcar Academy sesuai level yang diikuti, untuk peserta yang memenuhi standar evaluasi dan assessment. Ini bukan sertifikasi kompetensi nasional BNSP/LSP.',
+  },
+  {
+    question: 'Apakah setelah lulus pasti bekerja di PITCAR?',
+    answer:
+      'Tidak ada jaminan langsung diterima kerja. Peserta dengan kompetensi, attitude, dan performa yang memenuhi standar dapat memperoleh kesempatan mengikuti proses rekrutmen sesuai kebutuhan jaringan PITCAR.',
   },
   {
     question: 'Apakah ada batas usia?',
@@ -293,13 +260,8 @@ export interface Announcement {
 }
 
 export const announcement: Announcement = {
-  emoji: '🔥',
-  // "hingga 43%" is the ceiling, not the norm: Professional is 43.3%
-  // (15jt -> 8,5jt), Basic and Advance are 33.3% (7,5jt -> 5jt). Recheck this
-  // figure whenever a price changes — it is the one claim on the page a
-  // prospect can verify with a calculator.
-  text: 'HANYA UNTUK BATCH PERDANA 2026 — Hemat hingga 43% hanya untuk peserta angkatan pertama!',
-  cta: 'Ambil sekarang',
+  text: 'Training mekanik sekarang privat dan semi privat, jadwal bisa dibicarakan.',
+  cta: 'Konsultasikan jadwal',
   href: '#konsultasi',
   publish: true,
 };
@@ -523,16 +485,15 @@ export interface ProgramFact {
 }
 
 export const programFacts: ProgramFact[] = [
-  { label: 'Lokasi training', value: 'Workshop PITCAR — detail lokasi dikonfirmasi saat konsultasi' },
-  { label: 'Jadwal', value: 'Senin–Jumat, sesi pagi hingga sore' },
-  { label: 'Durasi kelas', value: 'Basic 104 jam · Advance 104 jam · Professional 208 jam' },
-  { label: 'Periode OJT', value: '2 bulan di bengkel jaringan PITCAR' },
-  { label: 'Peserta per batch', value: 'Terbatas, dikonfirmasi saat konsultasi' },
+  { label: 'Format', value: 'Privat (1-on-1) atau semi privat (kelas kecil)' },
+  { label: 'Jadwal', value: 'Dibicarakan, menyesuaikan ketersediaan peserta dan trainer' },
+  { label: 'Durasi', value: 'Disesuaikan per level, hasil konsultasi' },
+  { label: 'Biaya', value: 'Sesuai level, format, dan durasi. Ada opsi pembayaran bertahap' },
+  { label: 'Lokasi praktik', value: 'Bengkel PITCAR, detail dikonfirmasi saat konsultasi' },
+  { label: 'Metode', value: 'Teori aplikatif, praktik langsung, studi kasus nyata, evaluasi dan assessment' },
   { label: 'Tools', value: 'Disediakan selama sesi praktik' },
-  { label: 'Assessment', value: 'Teori, praktik, dan attitude' },
-  { label: 'Sertifikat', value: 'Sertifikat kelulusan Pitcar Academy' },
+  { label: 'Sertifikat', value: 'Sertifikat resmi Pitcar Academy sesuai level' },
   { label: 'Syarat peserta', value: 'Minimal 17 tahun, sehat jasmani, siap mengikuti SOP bengkel' },
-  { label: 'Batch terdekat', value: 'Oktober 2026' },
 ];
 
 /* ============================================================================

@@ -1,12 +1,11 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import FaqSection from '../components/FaqSection.astro';
-import { courseModules, courseStats, digitalCourse as c, digitalFaqs, packages } from '../content.config';
+import { courseModules, courseStats, digitalCourse as c, digitalFaqs } from '../content.config';
 
 // Wireframe. Structure is settled, content is not — every figure below is a
 // placeholder until materi, harga, and a delivery platform are decided.
 // Kept out of the sitemap and marked noindex until `c.ready` is true.
-const professional = packages.find((p) => p.id === 'professional');
 ---
 
 <BaseLayout
@@ -186,16 +185,15 @@ const professional = packages.find((p) => p.id === 'professional');
           <p class="eyebrow">Langkah berikutnya</p>
           <h2 id="ladder-title" class="display-2 mt-6">Sudah paham dasarnya? Saatnya pegang kuncinya.</h2>
           <p class="lead mt-5 max-w-prose">
-            Kelas online membangun pemahaman. Praktik pada kendaraan sungguhan, OJT di bengkel
-            yang beroperasi, dan assessment kompetensi hanya ada di program offline.
+            Kelas online membangun pemahaman. Praktik pada kendaraan sungguhan di bengkel PITCAR,
+            privat atau semi privat, ada di program offline.
           </p>
         </div>
         <div class="lg:col-span-5">
           <div class="border border-line bg-surface p-6 sm:p-8">
             <p class="eyebrow">Program offline</p>
-            <h3 class="display-3 mt-4">{professional?.name}</h3>
-            <p class="mt-3 text-sm text-muted">{professional?.subtitle}</p>
-            <p class="mt-5 font-display text-3xl font-bold leading-none">{professional?.priceDisplay}</p>
+            <h3 class="display-3 mt-4">Training mekanik offline</h3>
+            <p class="mt-3 text-sm text-muted">Level Basic, Advanced, dan Professional. Jadwal, durasi, dan biaya disesuaikan saat konsultasi.</p>
             <a href="/#program" class="btn btn-primary mt-6 w-full">Lihat program offline</a>
           </div>
         </div>

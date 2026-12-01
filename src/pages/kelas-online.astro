@@ -3,7 +3,7 @@ import { livePriceAttrs } from '../lib/livePrices';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ClassmateCount from '../components/ClassmateCount.astro';
 import '../styles/garage.css';
-import { contact, onlineCourses, onlineCourseFaqs, packages, trustNumbers } from '../content.config';
+import { contact, onlineCourses, onlineCourseFaqs, trustNumbers } from '../content.config';
 
 // Etalase, bukan halaman jual: pengunjung memilih kelas di sini, lalu
 // diyakinkan di halaman kelasnya. Karena itu header dan footer tetap ada,
@@ -13,10 +13,6 @@ import { contact, onlineCourses, onlineCourseFaqs, packages, trustNumbers } from
 const tidy = (text: string) => text.replaceAll(' — ', ', ');
 
 const workshopNumbers = trustNumbers.filter((n) => n.publish);
-const professional = packages.find((p) => p.id === 'professional');
-// Offline packages are written "Rp 8.500.000"; the online courses "Rp99.000".
-// One numeral rule per page, so the offline card follows the page it sits on.
-const professionalPrice = professional?.priceDisplay.replace(/^Rp\s+/, 'Rp');
 
 const site = Astro.site ?? new URL('https://academy.pitcar.co.id');
 const pageUrl = new URL('/kelas-online/', site).href;
@@ -259,14 +255,13 @@ const howToBuy = [
         <div class="lg:col-span-7">
           <h2 id="ladder-title" class="g-h2">Kelas online membangun pemahaman. Praktiknya ada di bengkel.</h2>
           <p class="mt-4 max-w-prose leading-relaxed text-muted">
-            Praktik pada kendaraan sungguhan, OJT di bengkel yang beroperasi, dan assessment kompetensi
-            hanya ada di program offline Pitcar Academy.
+            Praktik pada kendaraan sungguhan di bengkel PITCAR, privat atau semi privat, dengan jadwal yang
+            dibicarakan bersama trainer.
           </p>
         </div>
         <div class="lg:col-span-5">
-          <h3 class="g-h3">{professional && tidy(professional.name)}</h3>
-          <p class="mt-2 text-sm leading-relaxed text-muted">{professional?.subtitle}</p>
-          <p class="g-num mt-5 border-t border-line pt-5 text-5xl">{professionalPrice}</p>
+          <h3 class="g-h3">Training mekanik offline</h3>
+          <p class="mt-2 text-sm leading-relaxed text-muted">Level Basic, Advanced, dan Professional. Durasi dan biaya disesuaikan saat konsultasi.</p>
           <a href="/#program" data-lead-cta data-source-cta="kelas_online_ladder" class="btn btn-ghost mt-6 w-full">Lihat program offline</a>
         </div>
       </article>
