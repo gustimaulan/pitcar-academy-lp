@@ -1,0 +1,25 @@
+{
+  "id": "msg_01HXYZTEAM00000000000000AA:sent",
+  "type": "message.sent",
+  "created_at": "2026-06-16T10:00:00.000Z",
+  "data": {
+    "session": "106540352242922",
+    "direction": "outbound",
+    "from_me": true,
+    "timestamp": "2026-06-16T10:00:00.000Z",
+    "message": {
+      "id": "msg_01HXYZTEAM00000000000000AA",
+      "provider_id": "wamid.TEAM0001",
+      "type": "text",
+      "body": "Halo kak, saya Rina dari tim Pitcar Academy.",
+      "from": "+6288770000000",
+      "to": "+628111111111",
+      "status": "sent",
+      "source": "dashboard",
+      "reply_to_provider_id": null
+    },
+    "conversation": { "id": "cnv_01HXYZABCDEFGHJKMNPQRSTVWX", "status": "open" },
+    "contact": { "id": "ctc_01HXYZABCDEFGHJKMNPQRSTVWX", "phone_number": "+628111111111", "name": "John Doe" },
+    "meta": { "phone_number_id": "106540352242922", "display_phone_number": "6288770000000", "provider": "kirimdev" }
+  }
+}

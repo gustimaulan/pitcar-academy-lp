@@ -18,12 +18,14 @@ class Order extends Model
 
     protected $hidden = ['claim_hash'];
 
-    protected $fillable = ['number', 'student_id', 'course_id', 'amount', 'status', 'gateway', 'gateway_reference', 'payment_url', 'expires_at', 'claim_hash', 'paid_at', 'paid_via', 'attribution', 'meta_conversion_sent_at', 'followed_up_at', 'followed_up_by'];
+    protected $fillable = ['number', 'student_id', 'course_id', 'amount', 'status', 'gateway', 'gateway_reference', 'payment_url', 'expires_at', 'claim_hash', 'paid_at', 'paid_via', 'attribution', 'meta_conversion_sent_at', 'followed_up_at', 'followed_up_by', 'voucher_id', 'voucher_code', 'discount', 'subtotal'];
 
     protected function casts(): array
     {
         return [
             'amount' => 'integer',
+            'discount' => 'integer',
+            'subtotal' => 'integer',
             'status' => OrderStatus::class,
             'paid_at' => 'datetime',
             'expires_at' => 'datetime',
@@ -46,6 +48,33 @@ class Order extends Model
                 ->whereColumn('enrollments.student_id', 'orders.student_id')
                 ->whereColumn('enrollments.course_id', 'orders.course_id')
                 ->whereNull('enrollments.revoked_at'));
+    }
+
+    public function voucher(): BelongsTo
+    {
+        return $this->belongsTo(Voucher::class);
+    }
+
+    /** Price before any voucher; orders from before vouchers have no subtotal and were charged in full. */
+    public function subtotalAmount(): int
+    {
+        return (int) ($this->subtotal ?? $this->amount);
+    }
+
+    public function followUps(): HasMany
+    {
+        return $this->hasMany(OrderFollowUp::class);
+    }
+
+    /** Paid after an automatic follow-up had gone out: the recovered sales. */
+    public function scopeRecoveredByFollowUp(Builder $query): Builder
+    {
+        return $query->where('status', OrderStatus::Paid)
+            ->whereExists(fn ($q) => $q->selectRaw('1')
+                ->from('order_follow_ups')
+                ->whereColumn('order_follow_ups.order_id', 'orders.id')
+                ->where('order_follow_ups.status', 'sent')
+                ->whereColumn('order_follow_ups.sent_at', '<=', 'orders.paid_at'));
     }
 
     public function followedUpBy(): BelongsTo

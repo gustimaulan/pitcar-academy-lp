@@ -8,6 +8,7 @@ use App\Models\CourseOffer;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Student;
+use App\Models\Voucher;
 use App\Services\Doku\DokuCheckout;
 use App\Services\Doku\DokuException;
 use Illuminate\Support\Collection;
@@ -26,14 +27,20 @@ class Checkout
      * Add-ons are the slugs of courses this course offers at checkout. Their
      * prices come from the offer rows, never from the request.
      *
+     * A voucher code is checked again here with the same rules as the preview;
+     * one that does not hold throws VoucherException instead of being dropped.
+     *
      * @param  array{name: string, email: string, whatsapp: string, order?: ?string, claim?: ?string}  $buyer
      * @param  list<string>  $addons
      * @param  array<string, mixed>  $attribution
      * @return array{order: Order, claim: string}
+     *
+     * @throws VoucherException
      */
-    public function start(Course $course, array $buyer, array $addons = [], array $attribution = []): array
+    public function start(Course $course, array $buyer, array $addons = [], array $attribution = [], ?string $voucherCode = null): array
     {
         $offers = $this->offers($course, $addons);
+        $quote = $this->priceBasket($course, $offers, $voucherCode, $buyer['email']);
 
         $student = Student::firstOrNew(['email' => mb_strtolower(trim($buyer['email']))]);
 
@@ -52,7 +59,8 @@ class Checkout
             }
         }
 
-        $amount = $course->price + $offers->sum('price');
+        $amount = $quote['total'];
+        $voucher = $quote['voucher'];
         $courseIds = $offers->pluck('offer_course_id')->push($course->id)->sort()->values()->all();
         $claim = (string) ($buyer['claim'] ?? '');
 
@@ -63,6 +71,7 @@ class Checkout
                 ->where('course_id', $course->id)
                 ->where('status', OrderStatus::Pending)
                 ->where('amount', $amount)
+                ->where('voucher_id', $voucher?->id)
                 ->where('claim_hash', hash('sha256', $claim))
                 ->whereNotNull('payment_url')
                 ->where('expires_at', '>', now()->addMinutes(5))
@@ -76,12 +85,16 @@ class Checkout
 
         $claim = Str::random(48);
 
-        $order = DB::transaction(function () use ($student, $course, $offers, $amount, $claim, $attribution) {
+        $order = DB::transaction(function () use ($student, $course, $offers, $quote, $voucher, $amount, $claim, $attribution) {
             $order = Order::create([
                 'number' => self::number(),
                 'student_id' => $student->id,
                 'course_id' => $course->id,
                 'amount' => $amount,
+                'subtotal' => $quote['subtotal'],
+                'discount' => $quote['discount'],
+                'voucher_id' => $voucher?->id,
+                'voucher_code' => $voucher?->code,
                 'status' => OrderStatus::Pending,
                 'gateway' => 'doku',
                 'claim_hash' => hash('sha256', $claim),
@@ -115,6 +128,33 @@ class Checkout
         app(TeamAlerts::class)->newOrder($order);
 
         return ['order' => $order, 'claim' => $claim];
+    }
+
+    /**
+     * What the basket costs and what a voucher takes off, without creating
+     * anything. The checkout page's voucher box asks for this.
+     *
+     * @param  list<string>  $addons
+     * @return array{voucher: ?Voucher, subtotal: int, discount: int, total: int}
+     *
+     * @throws AddonUnavailable
+     * @throws VoucherException
+     */
+    public function quote(Course $course, array $addons, ?string $voucherCode, ?string $email = null): array
+    {
+        return $this->priceBasket($course, $this->offers($course, $addons), $voucherCode, $email);
+    }
+
+    /** @return array{voucher: ?Voucher, subtotal: int, discount: int, total: int} */
+    private function priceBasket(Course $course, Collection $offers, ?string $voucherCode, ?string $email): array
+    {
+        $subtotal = (int) ($course->price + $offers->sum('price'));
+
+        if ($voucherCode === null || trim($voucherCode) === '') {
+            return ['voucher' => null, 'subtotal' => $subtotal, 'discount' => 0, 'total' => $subtotal];
+        }
+
+        return app(VoucherService::class)->quote($voucherCode, $course, $subtotal, $email);
     }
 
     /**

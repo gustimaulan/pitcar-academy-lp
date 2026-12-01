@@ -23,4 +23,34 @@ return [
 
     // Attempts per message before the panel shows it as failed.
     'max_attempts' => 3,
+
+    /*
+     * Signing secret(s) of the webhook subscription (the `initial_secret` kirimdev
+     * shows once when the subscription is created). Several secrets may be given,
+     * separated by commas, while a secret is being rotated. Empty = every webhook
+     * is rejected.
+     */
+    'webhook_secret' => env('KIRIMDEV_WEBHOOK_SECRET'),
+
+    // A delivery signed longer ago than this is refused (replay protection). 300 s is kirimdev's own default.
+    'webhook_tolerance' => (int) env('KIRIMDEV_WEBHOOK_TOLERANCE', 300),
+
+    /*
+     * AI that answers WhatsApp messages. The values here are only defaults:
+     * the panel (Pengaturan > WhatsApp AI) overrides them without a deploy.
+     * The switch is OFF until the owner turns it on there or sets KIRIMDEV_AI_ENABLED=true.
+     */
+    'ai' => [
+        'enabled' => (bool) env('KIRIMDEV_AI_ENABLED', false),
+        // Empty = the same model as the student tutor (AI_MODEL). A cheaper model is fine for sales chat.
+        'model' => env('KIRIMDEV_AI_MODEL'),
+        // Wait this long after the buyer's last message, so a burst of short messages is answered once.
+        'debounce_seconds' => (int) env('KIRIMDEV_AI_DEBOUNCE', 25),
+        // The AI stays quiet this many hours after someone from the team replied in that chat.
+        'human_silence_hours' => (int) env('KIRIMDEV_AI_HUMAN_SILENCE_HOURS', 6),
+        // Cost guards.
+        'max_replies_per_day' => (int) env('KIRIMDEV_AI_MAX_REPLIES_PER_DAY', 300),
+        'max_replies_per_number_per_hour' => (int) env('KIRIMDEV_AI_MAX_PER_NUMBER_HOUR', 10),
+        'handoff_label' => env('KIRIMDEV_AI_HANDOFF_LABEL', 'butuh-cs'),
+    ],
 ];

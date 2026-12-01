@@ -1,0 +1,35 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "WABA_ID",
+      "changes": [
+        {
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": { "display_phone_number": "62851176008029", "phone_number_id": "106540352242922" },
+            "contacts": [ { "profile": { "name": "John Doe" }, "wa_id": "628111111111" } ],
+            "messages": [
+              {
+                "from": "628111111111",
+                "id": "wamid.IMG0001",
+                "timestamp": "1716480000",
+                "type": "image",
+                "image": { "caption": "Bukti transfer", "mime_type": "image/jpeg", "sha256": "abc", "id": "MEDIA_ID" }
+              }
+            ]
+          },
+          "field": "messages"
+        }
+      ]
+    }
+  ],
+  "kirim": {
+    "conversation_id": "cnv_01HXYZABCDEFGHJKMNPQRSTVWX",
+    "contact_id": "ctc_01HXYZABCDEFGHJKMNPQRSTVWX",
+    "message_id": "msg_01HXYZIMG",
+    "phone_number_id": "106540352242922",
+    "media_url": "https://media.kirimdev.com/whatsapp/acc/msg/bukti-transfer.jpg",
+    "media_status": "ready"
+  }
+}

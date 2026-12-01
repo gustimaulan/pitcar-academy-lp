@@ -106,12 +106,47 @@ class DokuCheckout
             return [['id' => (string) $order->course_id, 'name' => Str::limit(self::plain($order->course->title), 60, ''), 'quantity' => 1, 'price' => $order->amount]];
         }
 
-        return $items->map(fn ($item) => [
+        $prices = self::chargedPrices($items->pluck('price')->all(), $order->amount);
+
+        return $items->values()->map(fn ($item, $i) => [
             'id' => (string) $item->course_id,
             'name' => Str::limit(self::plain($item->course->title), 60, ''),
             'quantity' => 1,
-            'price' => $item->price,
+            'price' => $prices[$i],
         ])->all();
+    }
+
+    /**
+     * Item prices scaled down so they add up to what is charged. A voucher is
+     * spread over the lines in proportion (no negative line, which DOKU may
+     * refuse); the last line takes the rounding. Every line stays at least Rp1.
+     *
+     * @param  list<int>  $prices
+     * @return list<int>
+     */
+    public static function chargedPrices(array $prices, int $charged): array
+    {
+        $sum = array_sum($prices);
+
+        if ($sum === $charged || count($prices) === 0) {
+            return $prices;
+        }
+
+        // Prices that do not add up to anything cannot be shared out; one line takes it all.
+        $sum = max(1, $sum);
+
+        $last = count($prices) - 1;
+        $out = [];
+        $allocated = 0;
+
+        foreach ($prices as $i => $price) {
+            // Leave at least Rp1 for each line still to come.
+            $share = $i === $last ? $charged - $allocated : max(1, min(intdiv($price * $charged, $sum), $charged - $allocated - ($last - $i)));
+            $out[] = $share;
+            $allocated += $share;
+        }
+
+        return $out;
     }
 
     /**

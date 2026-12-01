@@ -1,0 +1,26 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "WABA_ID",
+      "changes": [
+        {
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": { "display_phone_number": "62851176008029", "phone_number_id": "106540352242922" },
+            "statuses": [
+              {
+                "id": "wamid.OURS0001",
+                "status": "failed",
+                "timestamp": "1716480010",
+                "recipient_id": "628111111111",
+                "errors": [ { "code": 131047, "title": "Re-engagement message", "message": "Re-engagement message" } ]
+              }
+            ]
+          },
+          "field": "messages"
+        }
+      ]
+    }
+  ]
+}

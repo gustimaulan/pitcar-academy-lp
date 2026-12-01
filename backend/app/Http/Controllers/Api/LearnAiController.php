@@ -20,6 +20,8 @@ use Throwable;
  */
 class LearnAiController extends Controller
 {
+    private const LIST_LIMIT = 50;
+
     public function show(Request $request, string $slug, StudentTutor $tutor): JsonResponse
     {
         [$student, $course] = $this->access($request, $slug);
@@ -29,8 +31,65 @@ class LearnAiController extends Controller
             'enabled' => $tutor->enabled(),
             'limit' => $tutor->limit(),
             'remaining' => $tutor->remaining($student),
+            'conversation_id' => $conversation?->id,
+            'title' => $conversation?->title,
             'messages' => $conversation ? $this->messages($conversation) : [],
         ]);
+    }
+
+    /** The student's chats in this class that have at least one answer, newest first. */
+    public function conversations(Request $request, string $slug): JsonResponse
+    {
+        [$student, $course] = $this->access($request, $slug);
+        $done = fn ($q) => $q->where('status', AiMessage::DONE);
+
+        $rooms = AiConversation::where('student_id', $student->id)->where('course_id', $course->id)
+            ->whereHas('messages', $done)->withCount(['messages' => $done])
+            ->latest('updated_at')->latest('id')->limit(self::LIST_LIMIT)->get();
+
+        return response()->json(['conversations' => $rooms->map(fn (AiConversation $c) => $this->summary($c))->all()]);
+    }
+
+    public function conversation(Request $request, string $slug, int $conversation): JsonResponse
+    {
+        [$student, $course] = $this->access($request, $slug);
+        $room = $this->room($student, $course, $conversation);
+
+        return response()->json([...$this->summary($room), 'messages' => $this->messages($room)]);
+    }
+
+    public function store(Request $request, string $slug, StudentTutor $tutor): JsonResponse
+    {
+        [$student, $course] = $this->access($request, $slug);
+        $room = $tutor->fresh($student, $course);
+
+        return response()->json(['conversation' => $this->summary($room)], $room->wasRecentlyCreated ? 201 : 200);
+    }
+
+    public function rename(Request $request, string $slug, int $conversation): JsonResponse
+    {
+        [$student, $course] = $this->access($request, $slug);
+        $room = $this->room($student, $course, $conversation);
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:80'],
+        ], [
+            'title.required' => 'Tulis nama chatnya dulu.',
+            'title.max' => 'Nama chat maksimal 80 karakter.',
+        ]);
+
+        // Renaming does not move the chat up the list.
+        AiConversation::withoutTimestamps(fn () => $room->update(['title' => str($data['title'])->squish()->toString()]));
+
+        return response()->json(['conversation' => $this->summary($room)]);
+    }
+
+    /** Hidden, not erased: its questions still count toward today's limit. */
+    public function destroy(Request $request, string $slug, int $conversation): JsonResponse
+    {
+        [$student, $course] = $this->access($request, $slug);
+        $this->room($student, $course, $conversation)->delete();
+
+        return response()->json(['ok' => true]);
     }
 
     public function ask(Request $request, string $slug, StudentTutor $tutor): StreamedResponse|JsonResponse
@@ -39,6 +98,7 @@ class LearnAiController extends Controller
         $data = $request->validate([
             'question' => ['required', 'string', 'min:3', 'max:1500'],
             'lesson_id' => ['nullable', 'integer'],
+            'conversation_id' => ['nullable', 'integer'],
         ], [
             'question.required' => 'Tulis pertanyaanmu dulu.',
             'question.min' => 'Pertanyaannya terlalu pendek.',
@@ -53,9 +113,10 @@ class LearnAiController extends Controller
             return response()->json(['message' => 'Jatah '.$tutor->limit().' pertanyaan hari ini sudah habis. Bisa bertanya lagi besok, atau tanyakan di Diskusi kelas.'], 429);
         }
 
+        $room = isset($data['conversation_id']) ? $this->room($student, $course, (int) $data['conversation_id']) : null;
         $lesson = isset($data['lesson_id']) ? $course->lessons()->whereKey($data['lesson_id'])->first() : null;
 
-        return response()->stream(function () use ($tutor, $student, $course, $data, $lesson) {
+        return response()->stream(function () use ($tutor, $student, $course, $data, $lesson, $room) {
             @set_time_limit(180);
             $send = function (string $event, array $payload) {
                 echo "event: {$event}\ndata: ".json_encode($payload, JSON_UNESCAPED_UNICODE)."\n\n";
@@ -66,8 +127,13 @@ class LearnAiController extends Controller
             };
 
             try {
-                $answer = $tutor->ask($student, $course, trim($data['question']), $lesson, fn (string $text) => $send('delta', ['text' => $text]));
-                $send('done', ['text' => $answer->content, 'remaining' => $tutor->remaining($student)]);
+                $answer = $tutor->ask($student, $course, trim($data['question']), $lesson, fn (string $text) => $send('delta', ['text' => $text]), $room);
+                $send('done', [
+                    'text' => $answer->content,
+                    'remaining' => $tutor->remaining($student),
+                    // Differs from the room asked into when that chat was full.
+                    'conversation' => $this->summary($answer->conversation()->withTrashed()->first()),
+                ]);
             } catch (Throwable $e) {
                 report($e);
                 $send('error', ['message' => 'AI Pitcar Academy sedang tidak bisa menjawab. Coba lagi sebentar lagi.']);
@@ -79,13 +145,33 @@ class LearnAiController extends Controller
         ]);
     }
 
-    /** Starts a new conversation; the old one stays for the record. */
-    public function reset(Request $request, string $slug): JsonResponse
+    /** Starts a new conversation; the old one stays in the list. Kept for older pages. */
+    public function reset(Request $request, string $slug, StudentTutor $tutor): JsonResponse
     {
         [$student, $course] = $this->access($request, $slug);
-        AiConversation::create(['student_id' => $student->id, 'course_id' => $course->id]);
+        $tutor->fresh($student, $course);
 
         return response()->json(['ok' => true]);
+    }
+
+    /** @return array{id: int, title: ?string, updated_at: ?string, message_count: int} */
+    private function summary(AiConversation $conversation): array
+    {
+        return [
+            'id' => $conversation->id,
+            'title' => $conversation->title,
+            'updated_at' => $conversation->updated_at?->toIso8601String(),
+            'message_count' => $conversation->messages_count ?? $conversation->messages()->where('status', AiMessage::DONE)->count(),
+        ];
+    }
+
+    /** One of the student's own chats in this class; anyone else's is a 404. */
+    private function room(Student $student, Course $course, int $id): AiConversation
+    {
+        $room = AiConversation::whereKey($id)->where('student_id', $student->id)->where('course_id', $course->id)->first();
+        abort_if($room === null, 404, 'Chat ini tidak ditemukan. Mungkin sudah dihapus.');
+
+        return $room;
     }
 
     private function messages(AiConversation $conversation): array

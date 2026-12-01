@@ -12,6 +12,7 @@ use App\Models\CourseOffer;
 use App\Models\CourseReview;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Voucher;
 use App\Services\Doku\DokuCheckout;
 use App\Services\Doku\DokuException;
 use App\Services\Lms\AddonUnavailable;
@@ -20,6 +21,8 @@ use App\Services\Lms\Checkout;
 use App\Services\Lms\LoginLink;
 use App\Services\Lms\OrderReconciler;
 use App\Services\Lms\PasswordIssuer;
+use App\Services\Lms\VoucherException;
+use App\Services\Lms\VoucherService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -53,7 +56,10 @@ class CheckoutController extends Controller
                 $request->validated(),
                 (array) $request->validated('addons', []),
                 $attribution,
+                $request->validated('voucher'),
             );
+        } catch (VoucherException $e) {
+            return $this->voucherError($e);
         } catch (AddonUnavailable $e) {
             return response()->json([
                 'code' => $e->owned ? 'addon_owned' : 'addon_unavailable',
@@ -71,6 +77,55 @@ class CheckoutController extends Controller
         }
 
         return response()->json($this->payload($order) + ['claim' => $claim], 201);
+    }
+
+    /**
+     * What a voucher would take off this basket, for the checkout page's voucher box.
+     * Creates nothing; order creation runs the same rules again.
+     */
+    public function voucher(Request $request, Checkout $checkout): JsonResponse
+    {
+        $data = $request->validate([
+            'code' => ['required', 'string', 'max:40'],
+            'course' => ['required', 'string', 'max:120'],
+            'addons' => ['nullable', 'array', 'max:5'],
+            'addons.*' => ['string', 'max:120'],
+            'email' => ['nullable', 'email:rfc', 'max:190'],
+        ], [
+            'code.required' => 'Isi kode voucher dulu.',
+        ]);
+
+        $course = Course::where('slug', $data['course'])->where('status', CourseStatus::Published)->first();
+
+        if (! $course) {
+            return response()->json(['message' => 'Kelas tidak ditemukan.'], 404);
+        }
+
+        try {
+            $quote = $checkout->quote($course, (array) ($data['addons'] ?? []), $data['code'], $data['email'] ?? null);
+        } catch (VoucherException $e) {
+            return $this->voucherError($e);
+        } catch (AddonUnavailable $e) {
+            return response()->json(['code' => $e->owned ? 'addon_owned' : 'addon_unavailable', 'message' => $e->getMessage()], 422);
+        }
+
+        $voucher = $quote['voucher'];
+
+        return response()->json([
+            'code' => $voucher->code,
+            'label' => $voucher->label,
+            'type' => $voucher->type,
+            'amount' => $voucher->amount,
+            'discount' => $quote['discount'],
+            'subtotal' => $quote['subtotal'],
+            'total' => $quote['total'],
+            'ends_at' => $voucher->ends_at?->toIso8601String(),
+        ]);
+    }
+
+    private function voucherError(VoucherException $e): JsonResponse
+    {
+        return response()->json(['code' => $e->errorCode, 'message' => $e->getMessage()], 422);
     }
 
     /**
@@ -97,6 +152,8 @@ class CheckoutController extends Controller
 
         return response()->json([
             'course' => self::coursePayload($course) + ['students' => $students],
+            // Not cached: an admin switching a voucher off must show at once, and it is two light queries.
+            'featured_voucher' => self::featuredPayload(app(VoucherService::class)->featuredFor($course)),
             'reviews' => Cache::remember('course-reviews:'.$course->id, 60, fn () => self::reviewsPayload($course)),
             'offers' => $offers->map(fn (CourseOffer $offer) => self::coursePayload($offer->offerCourse) + [
                 'offer_price' => $offer->price,
@@ -126,6 +183,18 @@ class CheckoutController extends Controller
                     'body' => $review->body,
                     'date' => $review->updated_at?->toDateString(),
                 ])->values()->all(),
+        ];
+    }
+
+    private static function featuredPayload(?Voucher $voucher): ?array
+    {
+        return $voucher === null ? null : [
+            'code' => $voucher->code,
+            'label' => $voucher->label,
+            'type' => $voucher->type,
+            'amount' => $voucher->amount,
+            'max_discount' => $voucher->max_discount,
+            'ends_at' => $voucher->ends_at?->toIso8601String(),
         ];
     }
 
@@ -226,6 +295,9 @@ class CheckoutController extends Controller
             'course' => $order->course->slug,
             'status' => $order->status->value,
             'amount' => $order->amount,
+            'subtotal' => $order->subtotalAmount(),
+            'discount' => (int) $order->discount,
+            'voucher_code' => $order->voucher_code,
             'items' => $order->items()->with('course')->get()->map(fn (OrderItem $item) => [
                 'course' => $item->course->slug,
                 'title' => $item->course->title,

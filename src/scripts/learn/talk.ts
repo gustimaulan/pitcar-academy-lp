@@ -17,6 +17,7 @@ type Post = {
 };
 type Page = { total: number; class_total: number; has_more: boolean; threads: Post[] };
 type Turn = { role: 'user' | 'assistant'; text: string };
+type Room = { id: number; title: string | null; updated_at: string | null; message_count: number };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
   const node = document.createElement(tag);
@@ -249,8 +250,10 @@ export function mountTalk(root: HTMLElement, slug: string) {
     actions.append(slot);
   }
 
-  function confirmInline(actions: HTMLElement, question: string, verb: string, reasonLabel: string | null, run: (reason: string) => Promise<void>) {
+  /** Returns a function that backs out of the confirmation. */
+  function confirmInline(actions: HTMLElement, question: string, verb: string, reasonLabel: string | null, run: (reason: string) => Promise<void>, onCancel?: () => void) {
     const saved = [...actions.childNodes];
+    const trigger = document.activeElement instanceof HTMLElement && actions.contains(document.activeElement) ? document.activeElement : null;
     const box = el('form', 'talk-inline talk-inline--row');
     box.noValidate = true;
     box.append(el('p', 'text-sm font-semibold', question));
@@ -277,7 +280,18 @@ export function mountTalk(root: HTMLElement, slug: string) {
     actions.replaceChildren(box);
     (reason ?? go).focus();
 
-    cancel.addEventListener('click', () => actions.replaceChildren(...saved));
+    const back = () => {
+      actions.replaceChildren(...saved);
+      trigger?.focus();
+      onCancel?.();
+    };
+    cancel.addEventListener('click', back);
+    box.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      back();
+    });
     box.addEventListener('submit', async (e) => {
       e.preventDefault();
       go.disabled = true;
@@ -290,6 +304,7 @@ export function mountTalk(root: HTMLElement, slug: string) {
         go.disabled = false;
       }
     });
+    return back;
   }
 
   function threadRow(post: Post): HTMLLIElement {
@@ -452,26 +467,58 @@ export function mountTalk(root: HTMLElement, slug: string) {
   const aiSubmit = $<HTMLButtonElement>('[data-ai-submit]');
   const aiError = $('[data-ai-error]');
   const aiLeft = $('[data-ai-left]');
-  const aiNew = $<HTMLButtonElement>('[data-ai-new]');
   const suggest = $('[data-ai-suggest]');
+  const intro = $('[data-ai-intro]');
+  const layoutBox = $('[data-ai-layout]');
+  const bar = $('[data-ai-bar]');
+  const side = $('[data-rooms-side]');
+  const rooms = $('[data-rooms]');
+  const sheet = $<HTMLDialogElement>('[data-rooms-sheet]');
+  const sheetOpen = $<HTMLButtonElement>('[data-rooms-open]');
+  const sheetClose = $<HTMLButtonElement>('[data-rooms-close]');
+  const roomsCount = $('[data-rooms-count]');
+  const roomsStatus = $('[data-rooms-status]');
+  const roomsRetry = $<HTMLButtonElement>('[data-rooms-retry]');
+  const roomsList = $<HTMLUListElement>('[data-rooms-list]');
+  const roomTitle = $('[data-room-title]');
+  const roomStatus = $('[data-room-status]');
+  const roomStatusText = $('[data-room-status-text]');
+  const roomRetry = $<HTMLButtonElement>('[data-room-retry]');
+  const newButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-ai-new]')];
+  const aiPath = `${path}/ai`;
   let aiStarted = false;
   let aiEnabled = true;
   let asking = false;
+
+  // The chat on screen. null is a new chat that exists only once its first question is sent.
+  let current: number | null = null;
+  let currentTitle: string | null = null;
+  let roomList: Room[] = [];
+  let roomsReady = false;
+  let opening = 0;
+  let editing: (() => void) | null = null;
+
+  const roomName = (title: string | null) => title || 'Chat tanpa judul';
 
   async function startAi() {
     if (aiStarted) return;
     aiStarted = true;
     aiLeft.textContent = 'Memuat.';
+    loadRooms();
     try {
-      const data = await api<{ enabled: boolean; limit: number; remaining: number; messages: Turn[] }>(`${path}/ai`);
+      const data = await api<{ enabled: boolean; limit: number; remaining: number; conversation_id: number | null; title: string | null; messages: Turn[] }>(aiPath);
       aiEnabled = data.enabled;
-      data.messages.forEach((m) => log.append(turn(m.role, m.text)));
-      log.hidden = data.messages.length === 0;
-      aiNew.hidden = data.messages.length === 0;
+      // The chat used last opens again; an empty one is just a new chat.
+      if (data.messages.length && current === null && opening === 0) {
+        current = data.conversation_id;
+        currentTitle = data.title;
+        showTurns(data.messages);
+        renderRooms();
+      }
       setLeft(data.remaining, data.limit);
       if (!aiEnabled) {
         // Not switched on yet is a state, not an error: say so plainly and drop the form.
-        $('[data-ai-intro]').textContent = 'AI Pitcar Academy belum aktif di kelas ini. Sementara itu, tanyakan hal yang belum jelas di Diskusi kelas.';
+        intro.textContent = 'AI Pitcar Academy belum aktif di kelas ini. Sementara itu, tanyakan hal yang belum jelas di Diskusi kelas.';
         aiForm.hidden = true;
       }
     } catch (e) {
@@ -479,6 +526,7 @@ export function mountTalk(root: HTMLElement, slug: string) {
       aiLeft.textContent = '';
       showAiError(problem(e, 'AI Pitcar Academy tidak bisa dimuat. Coba lagi sebentar lagi.'));
     }
+    setRoomTitle();
     renderSuggestions();
     lockAi(false);
   }
@@ -503,12 +551,15 @@ export function mountTalk(root: HTMLElement, slug: string) {
     aiInput.disabled = !aiEnabled;
     aiSubmit.textContent = on ? 'Menjawab' : 'Tanya';
     suggest.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.disabled = off));
+    // Another chat cannot open while an answer is still being written into this one.
+    newButtons.forEach((b) => (b.disabled = on));
+    roomsList.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.disabled = on));
   }
 
   function renderSuggestions() {
-    const empty = log.childElementCount === 0;
+    const empty = log.childElementCount === 0 && roomStatus.hidden;
     suggest.hidden = !empty || !aiEnabled;
-    $('[data-ai-intro]').hidden = !empty && aiEnabled;
+    intro.hidden = !empty && aiEnabled;
     if (!empty) return;
     // The AI is told which video is open, so the suggestions can just say "video ini".
     suggest.replaceChildren(
@@ -537,13 +588,316 @@ export function mountTalk(root: HTMLElement, slug: string) {
     return li;
   }
 
+  function showTurns(turns: Turn[]) {
+    log.replaceChildren(...turns.map((m) => turn(m.role, m.text)));
+    log.hidden = turns.length === 0;
+  }
+
+  function setRoomTitle() {
+    roomTitle.textContent = current === null ? 'Chat baru' : roomName(currentTitle);
+  }
+
+  function setRoomStatus(text: string, retry: (() => void) | null = null) {
+    roomStatus.hidden = !text;
+    roomStatusText.textContent = text;
+    roomRetry.hidden = !retry;
+    roomRetry.onclick = retry;
+  }
+
+  /* Chat list */
+
+  async function loadRooms() {
+    roomsReady = false;
+    roomsStatus.textContent = 'Memuat riwayat chat.';
+    roomsStatus.hidden = false;
+    roomsRetry.hidden = true;
+    roomsList.hidden = true;
+    try {
+      const data = await api<{ conversations: Room[] }>(`${aiPath}/conversations`);
+      roomList = data.conversations;
+      roomsReady = true;
+      renderRooms();
+    } catch (e) {
+      roomsStatus.textContent = problem(e, 'Riwayat chat tidak bisa dimuat.');
+      roomsRetry.hidden = false;
+    }
+  }
+  roomsRetry.addEventListener('click', () => loadRooms());
+
+  function renderRooms(note = '') {
+    roomsCount.textContent = roomList.length ? `(${roomList.length})` : '';
+    if (!roomsReady) return;
+    const hadFocus = roomsList.contains(document.activeElement);
+    editing = null;
+    roomsList.replaceChildren(...roomList.map(roomItem));
+    roomsList.hidden = roomList.length === 0;
+    roomsStatus.textContent = note || (roomList.length ? '' : 'Belum ada chat. Tulis pertanyaan pertamamu di bawah.');
+    roomsStatus.hidden = !roomsStatus.textContent;
+    if (asking) lockAi(true);
+    if (hadFocus) activeButton()?.focus();
+  }
+
+  const activeButton = () => roomsList.querySelector<HTMLButtonElement>('[aria-current="true"]');
+
+  function roomItem(room: Room): HTMLLIElement {
+    const li = el('li', 'talk-room-item');
+    const active = room.id === current;
+    const open = el('button', 'talk-room-open');
+    open.type = 'button';
+    open.append(el('span', 'talk-room-name', roomName(room.title)));
+    if (room.updated_at) {
+      const time = el('time', 'talk-room-date', ago(room.updated_at));
+      time.dateTime = room.updated_at;
+      open.append(time);
+    }
+    open.addEventListener('click', () => openRoom(room.id));
+    li.append(open);
+
+    if (active) {
+      li.dataset.active = '';
+      open.setAttribute('aria-current', 'true');
+      const actions = el('div', 'talk-actions');
+      const rename = linkButton('Ubah nama', () => renameRoom(li, room, rename));
+      rename.setAttribute('aria-label', `Ubah nama chat ${roomName(room.title)}`);
+      const slot = el('span', 'contents');
+      const remove = linkButton('Hapus', () => {
+        const back = confirmInline(slot, 'Hapus chat ini? Isinya hilang dari riwayat. Jatah pertanyaan hari ini tidak kembali.', 'Hapus', null, async () => {
+          await api(`${aiPath}/conversations/${room.id}`, { method: 'DELETE' });
+          dropRoom(room.id, 'Chat dihapus.');
+        }, () => (editing = null));
+        editing = back;
+      });
+      remove.setAttribute('aria-label', `Hapus chat ${roomName(room.title)}`);
+      slot.append(remove);
+      actions.append(rename, slot);
+      li.append(actions);
+    }
+    return li;
+  }
+
+  function renameRoom(li: HTMLLIElement, room: Room, trigger: HTMLButtonElement) {
+    const saved = [...li.childNodes];
+    const form = el('form', 'talk-inline');
+    form.noValidate = true;
+    const id = `talk-room-name-${room.id}`;
+    const label = el('label', 'text-sm font-semibold', 'Nama chat');
+    label.htmlFor = id;
+    const input = el('input', 'learn-input mt-1.5');
+    input.id = id;
+    input.maxLength = 80;
+    input.value = room.title ?? '';
+    input.autocomplete = 'off';
+    const error = el('p', 'learn-error mt-2');
+    error.setAttribute('role', 'alert');
+    error.hidden = true;
+    const row = el('div', 'mt-3 flex flex-wrap gap-3');
+    const save = el('button', 'btn btn-primary', 'Simpan');
+    save.type = 'submit';
+    const cancel = el('button', 'btn btn-ghost', 'Batal');
+    cancel.type = 'button';
+    row.append(save, cancel);
+    form.append(label, input, error, row);
+    li.replaceChildren(form);
+    input.focus();
+    input.select();
+
+    const close = () => {
+      editing = null;
+      li.replaceChildren(...saved);
+      trigger.focus();
+    };
+    editing = close;
+    cancel.addEventListener('click', close);
+    form.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      // Escape ends the edit only; the sheet around it stays open.
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    });
+    input.addEventListener('input', () => (error.hidden = true));
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const title = input.value.trim();
+      if (!title) {
+        error.textContent = 'Tulis nama chatnya dulu.';
+        error.hidden = false;
+        return input.focus();
+      }
+      save.disabled = true;
+      try {
+        const res = await api<{ conversation: Room }>(`${aiPath}/conversations/${room.id}`, { method: 'PATCH', body: { title } });
+        room.title = res.conversation.title;
+        if (room.id === current) {
+          currentTitle = room.title;
+          setRoomTitle();
+        }
+        editing = null;
+        renderRooms();
+        roomsList.querySelector<HTMLButtonElement>('[aria-current="true"] ~ .talk-actions button')?.focus();
+      } catch (err) {
+        error.textContent = problem(err, 'Nama belum tersimpan. Coba lagi.');
+        error.hidden = false;
+        save.disabled = false;
+      }
+    });
+  }
+
+  /** Takes a chat off the list; if it was open, the screen becomes a new chat. */
+  function dropRoom(id: number, note: string) {
+    roomList = roomList.filter((r) => r.id !== id);
+    if (current === id) clearRoom();
+    renderRooms(note);
+    newButtons.find((b) => !b.closest('[hidden]') && b.offsetParent !== null)?.focus();
+  }
+
+  function clearRoom() {
+    current = null;
+    currentTitle = null;
+    opening++;
+    log.replaceChildren();
+    log.hidden = true;
+    aiError.hidden = true;
+    setRoomStatus('');
+    setRoomTitle();
+    renderSuggestions();
+  }
+
+  function newChat() {
+    if (asking) return;
+    clearRoom();
+    renderRooms();
+    closeSheet(false);
+    if (aiEnabled) aiInput.focus();
+    else roomTitle.focus();
+  }
+  newButtons.forEach((b) => b.addEventListener('click', newChat));
+
+  async function openRoom(id: number, force = false) {
+    if (asking) return;
+    const fromSheet = sheet.open;
+    closeSheet(false);
+    if (id === current && !force) {
+      if (fromSheet) roomTitle.focus();
+      return;
+    }
+    const room = roomList.find((r) => r.id === id);
+    current = id;
+    currentTitle = room?.title ?? null;
+    aiError.hidden = true;
+    setRoomTitle();
+    renderRooms();
+    log.replaceChildren();
+    log.hidden = true;
+    setRoomStatus('Memuat chat.');
+    renderSuggestions();
+    if (fromSheet) roomTitle.focus();
+
+    const ticket = ++opening;
+    try {
+      const data = await api<Room & { messages: Turn[] }>(`${aiPath}/conversations/${id}`);
+      if (ticket !== opening) return;
+      currentTitle = data.title;
+      setRoomStatus('');
+      showTurns(data.messages);
+      setRoomTitle();
+    } catch (e) {
+      if (ticket !== opening) return;
+      if (e instanceof ApiError && e.status === 404) {
+        dropRoom(id, 'Chat itu sudah tidak ada.');
+        return;
+      }
+      setRoomStatus(problem(e, 'Chat ini tidak bisa dimuat.'), () => openRoom(id, true));
+    }
+    renderSuggestions();
+  }
+
+  /** Puts a chat that just got an answer at the top of the list. */
+  function bumpRoom(room: Room) {
+    roomList = [room, ...roomList.filter((r) => r.id !== room.id)];
+    renderRooms();
+  }
+
+  /* Sheet (narrow panel) or column (wide panel) */
+
+  let wide: boolean | null = null;
+  let returnFocus = true;
+
+  function placeRooms() {
+    // Hidden panels measure 0 and keep their layout until they are shown.
+    if (layoutBox.clientWidth === 0) return;
+    const next = layoutBox.clientWidth >= 672;
+    if (next === wide) return;
+    wide = next;
+    if (wide && sheet.open) closeSheet(false);
+    (wide ? side : sheet).append(rooms);
+    layoutBox.toggleAttribute('data-wide', wide);
+    side.hidden = !wide;
+    bar.hidden = wide;
+    sheetClose.hidden = wide;
+  }
+  if ('ResizeObserver' in window) new ResizeObserver(placeRooms).observe(layoutBox);
+  else addEventListener('resize', placeRooms);
+
+  function closeSheet(focusTrigger = true) {
+    if (!sheet.open) return;
+    returnFocus = focusTrigger;
+    sheet.close();
+  }
+
+  sheetOpen.addEventListener('click', () => {
+    placeRooms();
+    if (wide) return;
+    returnFocus = true;
+    sheet.showModal();
+    document.documentElement.style.overflow = 'hidden';
+    (activeButton() ?? newButtons.find((b) => sheet.contains(b)))?.focus();
+  });
+  sheetClose.addEventListener('click', () => closeSheet());
+  sheet.addEventListener('close', () => {
+    document.documentElement.style.overflow = '';
+    editing?.();
+    if (returnFocus) sheetOpen.focus();
+    returnFocus = true;
+  });
+  sheet.addEventListener('cancel', (e) => {
+    // Escape inside a rename closes the rename, not the sheet.
+    if (editing) {
+      e.preventDefault();
+      editing();
+    }
+  });
+  // A tap on the dimmed page beside the sheet closes it.
+  sheet.addEventListener('click', (e) => {
+    if (e.target !== sheet) return;
+    const box = sheet.getBoundingClientRect();
+    if (e.clientX > box.right || e.clientX < box.left || e.clientY < box.top || e.clientY > box.bottom) closeSheet();
+  });
+
+  /* Asking */
+
   async function ask(question: string) {
     if (asking || !aiEnabled) return;
     aiError.hidden = true;
     lockAi(true);
+
+    // A new chat is made on the server only when its first question is sent.
+    if (current === null) {
+      try {
+        const res = await api<{ conversation: Room }>(`${aiPath}/conversations`, { method: 'POST' });
+        current = res.conversation.id;
+        currentTitle = res.conversation.title;
+      } catch (e) {
+        showAiError(problem(e, 'Chat baru belum bisa dibuat. Coba lagi.'));
+        lockAi(false);
+        return;
+      }
+    }
+    const askedInto = current;
+
     log.hidden = false;
     suggest.hidden = true;
-    $('[data-ai-intro]').hidden = true;
+    intro.hidden = true;
     log.append(turn('user', question));
     const reply = turn('assistant', '');
     const answer = reply.querySelector<HTMLElement>('.talk-answer')!;
@@ -559,21 +913,25 @@ export function mountTalk(root: HTMLElement, slug: string) {
       answer.innerHTML = markdown(text);
     };
     let failed: string | null = null;
+    let gone = false;
+    let room: Room | null = null;
 
     try {
-      await apiStream(`${path}/ai`, { question, lesson_id: lesson?.id ?? null }, (event, data) => {
+      await apiStream(aiPath, { question, lesson_id: lesson?.id ?? null, conversation_id: askedInto }, (event, data) => {
         if (event === 'delta') {
           text += data.text;
           if (!frame) frame = requestAnimationFrame(paint);
         } else if (event === 'done') {
           text = data.text;
           setLeft(data.remaining);
+          room = data.conversation ?? null;
         } else if (event === 'error') {
           failed = data.message;
         }
       });
     } catch (e) {
-      failed = problem(e, 'AI Pitcar Academy sedang tidak bisa menjawab. Coba lagi sebentar lagi.');
+      gone = e instanceof ApiError && e.status === 404;
+      failed = gone ? 'Chat ini sudah dihapus. Kirim lagi pertanyaanmu untuk memulai chat baru.' : problem(e, 'AI Pitcar Academy sedang tidak bisa menjawab. Coba lagi sebentar lagi.');
     }
 
     if (frame) cancelAnimationFrame(frame);
@@ -584,11 +942,27 @@ export function mountTalk(root: HTMLElement, slug: string) {
       log.lastElementChild?.remove();
       log.hidden = log.childElementCount === 0;
       aiInput.value = question;
+      if (gone) {
+        roomList = roomList.filter((r) => r.id !== askedInto);
+        clearRoom();
+        renderRooms();
+      }
       showAiError(failed);
       if (log.hidden) renderSuggestions();
     } else {
       paint();
-      aiNew.hidden = false;
+      if (room) {
+        const saved: Room = room;
+        if (saved.id !== askedInto) {
+          // The chat was full, so the server carried on in a new one: show only what belongs to it.
+          while (log.childElementCount > 2) log.firstElementChild!.remove();
+          setRoomStatus('Chat sebelumnya sudah penuh, jadi pertanyaan ini masuk ke chat baru.');
+        }
+        current = saved.id;
+        currentTitle = saved.title;
+        setRoomTitle();
+        bumpRoom(saved);
+      }
     }
     lockAi(false);
   }
@@ -605,23 +979,6 @@ export function mountTalk(root: HTMLElement, slug: string) {
   aiInput.addEventListener('input', () => (aiError.hidden = true));
   aiInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) aiForm.requestSubmit();
-  });
-  aiNew.addEventListener('click', async () => {
-    if (asking) return;
-    aiNew.disabled = true;
-    try {
-      await api(`${path}/ai/new`, { method: 'POST' });
-      log.replaceChildren();
-      log.hidden = true;
-      aiNew.hidden = true;
-      renderSuggestions();
-      lockAi(false);
-      aiInput.focus();
-    } catch (e) {
-      showAiError(problem(e, 'Belum berhasil. Coba lagi.'));
-    } finally {
-      aiNew.disabled = false;
-    }
   });
 
   /* ---------- Wiring ---------- */

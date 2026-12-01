@@ -17,7 +17,9 @@ use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Enums\RecordActionsPosition;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class OrdersTable
 {
@@ -58,6 +60,10 @@ class OrdersTable
                 TextColumn::make('amount')
                     ->label('Nominal')
                     ->money('IDR', locale: 'id', decimalPlaces: 0)
+                    // What was charged; with a voucher, the price before it and the cut are shown under it.
+                    ->description(fn (Order $record) => $record->discount > 0
+                        ? 'Subtotal Rp'.number_format($record->subtotalAmount(), 0, ',', '.').', voucher '.$record->voucher_code.' -Rp'.number_format($record->discount, 0, ',', '.')
+                        : null)
                     ->toggleable(),
 
                 TextColumn::make('status')
@@ -99,6 +105,19 @@ class OrdersTable
                     ->sortable()
                     ->toggleable(),
 
+                TextColumn::make('auto_follow_ups')
+                    ->label('Follow-up otomatis')
+                    ->state(fn (Order $record) => $record->followUps
+                        ->sortBy(['step', 'channel'])
+                        ->map(fn ($f) => ($f->step === '1h' ? '1 jam' : '1 hari').' '.($f->channel === 'email' ? 'email' : 'WA').': '.$f->statusLabel())
+                        ->values()
+                        ->all() ?: null)
+                    ->listWithLineBreaks()
+                    ->placeholder('Belum')
+                    ->size('sm')
+                    ->tooltip(fn (Order $record) => $record->followUps->whereNotNull('error')->map(fn ($f) => $f->step.' '.$f->channel.': '.$f->error)->implode("\n") ?: null)
+                    ->toggleable(),
+
                 TextColumn::make('followed_up_at')
                     ->label('Follow up')
                     ->dateTime('d M H:i')
@@ -128,6 +147,14 @@ class OrdersTable
                         OrderStatus::Failed->value => 'Gagal',
                         OrderStatus::Expired->value => 'Kedaluwarsa',
                     ]),
+
+                TernaryFilter::make('recovered')
+                    ->label('Dibayar setelah follow-up otomatis')
+                    ->queries(
+                        true: fn (Builder $query) => $query->recoveredByFollowUp(),
+                        false: fn (Builder $query) => $query->whereNotIn('orders.id', Order::recoveredByFollowUp()->select('orders.id')),
+                        blank: fn (Builder $query) => $query,
+                    ),
 
                 SelectFilter::make('course_id')
                     ->label('Kelas')

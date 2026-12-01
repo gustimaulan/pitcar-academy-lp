@@ -22,6 +22,11 @@ Schedule::command('lms:settle-orders')->everyTenMinutes()->withoutOverlapping();
 // another try here. The first try happens right when the payment lands.
 Schedule::command('lms:send-whatsapp-access')->everyMinute()->withoutOverlapping();
 
+// Buyers who ordered a class and never paid get an email and a WhatsApp message
+// an hour and a day later. Every step and channel is off until an admin turns it
+// on in Pengaturan › Follow-up pesanan belum dibayar.
+Schedule::command('lms:send-unpaid-follow-ups')->everyFiveMinutes()->withoutOverlapping();
+
 // Meta reports spend and purchases late and revises the last few days, so the
 // last three days are pulled again every hour. No-ops until an admin saves the
 // ad account and token (Pengaturan › Iklan Meta).
