@@ -71,7 +71,7 @@ Contoh nilai:
   4. nilai potongan untuk pesanan ini, mis. `Rp25.000`
   5. total setelah potongan, mis. `Rp74.000`
   6. masa berlaku, salah satu dari `sampai 12 Desember 2026, 17:00 WIB` atau `selama masih tersedia` (sistem hanya menulis tanggal kalau voucher punya tanggal berakhir; tidak pernah mengarang batas waktu)
-  7. tautan lanjutkan pembayaran (kode sudah terisi)
+  7. tautan lanjutkan pembayaran (vouchernya tampil di sana; pembeli menekan "Pakai" sendiri)
 
 Badan:
 
@@ -80,7 +80,7 @@ Halo {{1}}, kamu sempat memesan {{2}} di Pitcar Academy, tapi belum sempat memba
 
 Untuk pesanan ini ada voucher {{3}}, potongannya {{4}}, jadi totalnya {{5}}. Kodenya bisa dipakai {{6}}.
 
-Lanjutkan pembayaran di sini, kodenya sudah terisi:
+Lanjutkan pembayaran di sini, lalu tekan "Pakai" pada vouchernya:
 {{7}}
 
 Kalau sudah tidak berminat, abaikan saja pesan ini. Ada pertanyaan? Balas pesan ini.

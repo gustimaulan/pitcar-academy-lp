@@ -15,7 +15,7 @@
         <p style="margin:0 0 4px">Kode voucher: <strong style="letter-spacing:1px">{{ $code }}</strong></p>
         <p style="margin:0">Potongan {{ $discount }} untuk pesanan ini, jadi total {{ $totalText }}.@if ($until) Kode berlaku sampai {{ $until }}.@endif</p>
       </div>
-      <p style="margin:0 0 12px;font-size:14px;color:#57534E">Kodenya sudah terisi di halaman pembayaran lewat tombol di bawah.</p>
+      <p style="margin:0 0 12px;font-size:14px;color:#57534E">Buka halaman pembayaran lewat tombol di bawah, lalu tekan "Pakai" pada voucher ini sebelum membayar.</p>
     @else
       <p style="margin:0 0 12px">Total pesananmu {{ $totalText }}. Setelah bayar, materinya langsung terbuka dan bisa ditonton dari HP atau laptop.</p>
     @endif
