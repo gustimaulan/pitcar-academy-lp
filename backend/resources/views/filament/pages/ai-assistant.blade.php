@@ -1,6 +1,8 @@
 <x-filament-panels::page>
     @php($messages = $this->messages())
     @php($pending = $messages->contains('status', \App\Models\AiMessage::PENDING))
+    @php($rooms = $this->rooms())
+    @php($current = $rooms->firstWhere('id', $this->conversationId))
 
     <style>
         .pa-ai { display: flex; flex-direction: column; gap: 1.25rem; max-width: 52rem; }
@@ -23,9 +25,87 @@
         .pa-ai-form { display: flex; flex-direction: column; gap: .75rem; border-top: 1px solid var(--gray-200); padding-top: 1rem; }
         .dark .pa-ai-form { border-color: var(--gray-700); }
         .pa-ai-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+        .pa-ai-title { font-size: 1rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+        /* Rooms: a column beside the chat from 1024px, a collapsible list above it on smaller screens. */
+        .pa-ai-shell { display: grid; gap: 1.5rem; align-items: start; }
+        @media (min-width: 1024px) { .pa-ai-shell { grid-template-columns: 17rem minmax(0, 1fr); } .pa-ai-rooms { position: sticky; top: 5rem; } }
+        .pa-ai-rooms { border: 1px solid var(--gray-200); border-radius: .75rem; }
+        .dark .pa-ai-rooms { border-color: var(--gray-700); }
+        .pa-ai-rooms > summary { display: flex; align-items: center; justify-content: space-between; min-height: 2.75rem; padding: .5rem 1rem; font-weight: 600; cursor: pointer; list-style: none; }
+        .pa-ai-rooms > summary::-webkit-details-marker { display: none; }
+        .pa-ai-rooms > summary::after { content: '+'; font-size: 1.125rem; color: var(--gray-500); }
+        .pa-ai-rooms[open] > summary::after { content: '\2212'; }
+        .pa-ai-rooms-body { display: flex; flex-direction: column; gap: .75rem; padding: 0 .75rem .75rem; }
+        .pa-ai-room-list { display: flex; flex-direction: column; gap: .25rem; max-height: 60vh; overflow-y: auto; }
+        .pa-ai-room { border-radius: .5rem; }
+        .pa-ai-room.is-active { background: var(--gray-100); }
+        .dark .pa-ai-room.is-active { background: var(--gray-800); }
+        .pa-ai-room-open { display: flex; flex-direction: column; align-items: flex-start; gap: .125rem; width: 100%; min-height: 2.75rem; padding: .5rem .625rem; text-align: left; border-radius: .5rem; cursor: pointer; }
+        .pa-ai-room-open:hover { background: var(--gray-50); }
+        .dark .pa-ai-room-open:hover { background: var(--gray-800); }
+        .pa-ai-room.is-active .pa-ai-room-open:hover { background: transparent; }
+        .pa-ai-room-title { font-size: .875rem; line-height: 1.35; overflow-wrap: anywhere; }
+        .pa-ai-room.is-active .pa-ai-room-title { font-weight: 700; }
+        .pa-ai-room-actions, .pa-ai-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: 0 .625rem .625rem; }
+        .pa-ai-confirm p { width: 100%; font-size: .8125rem; }
+        .pa-ai-rename { display: flex; flex-direction: column; gap: .375rem; padding: .5rem .625rem .625rem; }
     </style>
 
+    <div class="pa-ai-shell">
+    {{-- wire:ignore.self keeps the open/closed state the browser set across Livewire updates. --}}
+    <details class="pa-ai-rooms" wire:ignore.self x-data x-init="if (window.matchMedia('(min-width: 1024px)').matches) $el.open = true">
+        <summary>Riwayat chat ({{ $rooms->where('messages_count', '>', 0)->count() }})</summary>
+        <div class="pa-ai-rooms-body">
+            <x-filament::button color="gray" size="sm" icon="heroicon-o-plus" wire:click="newConversation">Chat baru</x-filament::button>
+            @if ($rooms->where('messages_count', '>', 0)->isEmpty())
+                <p class="pa-ai-muted" style="padding: 0 .25rem">Belum ada chat. Tulis pertanyaan pertama di samping.</p>
+            @endif
+            <ul class="pa-ai-room-list">
+                @foreach ($rooms as $room)
+                    @php($active = $room->id === $this->conversationId)
+                    <li class="pa-ai-room {{ $active ? 'is-active' : '' }}" wire:key="room-{{ $room->id }}">
+                        @if ($this->renamingId === $room->id)
+                            <form wire:submit="saveRename" class="pa-ai-rename">
+                                <label for="pa-ai-rename" class="pa-ai-who">Nama chat</label>
+                                <x-filament::input.wrapper :valid="! $errors->has('renameTitle')">
+                                    <x-filament::input id="pa-ai-rename" wire:model="renameTitle" maxlength="80" x-init="$el.focus(); $el.select()" x-on:keydown.escape.prevent="$wire.cancelRename()" />
+                                </x-filament::input.wrapper>
+                                @error('renameTitle') <p class="pa-ai-error">{{ $message }}</p> @enderror
+                                <div style="display: flex; gap: .5rem">
+                                    <x-filament::button size="xs" type="submit">Simpan</x-filament::button>
+                                    <x-filament::button size="xs" color="gray" wire:click="cancelRename">Batal</x-filament::button>
+                                </div>
+                            </form>
+                        @else
+                            <button type="button" class="pa-ai-room-open" wire:click="open({{ $room->id }})" @if ($active) aria-current="true" @endif>
+                                <span class="pa-ai-room-title">{{ $room->title ?: 'Chat baru' }}</span>
+                                <span class="pa-ai-muted" style="font-size: .75rem">{{ $room->messages_count ? $room->updated_at->locale('id')->diffForHumans() : 'Belum ada pertanyaan' }}</span>
+                            </button>
+                            @if ($active && $room->messages_count)
+                                @if ($this->deletingId === $room->id)
+                                    <div class="pa-ai-confirm" role="alert">
+                                        <p>Hapus chat ini? Isinya tidak bisa dibuka lagi.</p>
+                                        <x-filament::button size="xs" color="danger" wire:click="delete({{ $room->id }})">Hapus</x-filament::button>
+                                        <x-filament::button size="xs" color="gray" wire:click="cancelRename">Batal</x-filament::button>
+                                    </div>
+                                @else
+                                    <div class="pa-ai-room-actions">
+                                        <x-filament::link tag="button" size="sm" color="gray" wire:click="startRename({{ $room->id }})">Ubah nama</x-filament::link>
+                                        <x-filament::link tag="button" size="sm" color="danger" wire:click="askDelete({{ $room->id }})">Hapus</x-filament::link>
+                                    </div>
+                                @endif
+                            @endif
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+    </details>
+
     <div class="pa-ai" @if ($pending) wire:poll.2s @endif>
+        @if ($messages->isNotEmpty())
+            <h2 class="pa-ai-title">{{ $current?->title ?: 'Chat baru' }}</h2>
+        @endif
         @unless ($this->enabled())
             <x-filament::callout color="warning" heading="AI belum aktif">
                 <x-slot name="description">Isi ANTHROPIC_API_KEY di .env server, lalu jalankan php artisan config:cache.</x-slot>
@@ -84,11 +164,12 @@
                 <span class="pa-ai-muted">Ctrl/Cmd + Enter untuk mengirim.</span>
                 <div style="display: flex; gap: .5rem">
                     @if ($messages->isNotEmpty())
-                        <x-filament::button color="gray" wire:click="newConversation" :disabled="$pending">Percakapan baru</x-filament::button>
+                        <x-filament::button color="gray" wire:click="newConversation">Chat baru</x-filament::button>
                     @endif
                     <x-filament::button type="submit" :disabled="$pending || ! $this->enabled()">Tanya</x-filament::button>
                 </div>
             </div>
         </form>
+    </div>
     </div>
 </x-filament-panels::page>

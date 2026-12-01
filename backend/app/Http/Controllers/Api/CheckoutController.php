@@ -120,6 +120,8 @@ class CheckoutController extends Controller
             'subtotal' => $quote['subtotal'],
             'total' => $quote['total'],
             'ends_at' => $voucher->ends_at?->toIso8601String(),
+            // The checkout states only real limits: this end date and this many uses left.
+            'remaining' => $voucher->remaining(),
         ]);
     }
 
@@ -195,6 +197,7 @@ class CheckoutController extends Controller
             'amount' => $voucher->amount,
             'max_discount' => $voucher->max_discount,
             'ends_at' => $voucher->ends_at?->toIso8601String(),
+            'remaining' => $voucher->remaining(),
         ];
     }
 

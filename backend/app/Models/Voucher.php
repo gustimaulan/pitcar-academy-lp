@@ -71,6 +71,12 @@ class Voucher extends Model
         return $this->quota === null || $this->usedCount() < $this->quota;
     }
 
+    /** Uses left before the quota runs out; null when the voucher has no quota. */
+    public function remaining(): ?int
+    {
+        return $this->quota === null ? null : max(0, $this->quota - $this->usedCount());
+    }
+
     public function appliesToCourse(Course $course): bool
     {
         return ! $this->courses()->exists() || $this->courses()->whereKey($course->id)->exists();

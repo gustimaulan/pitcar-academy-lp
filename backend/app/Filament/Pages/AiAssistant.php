@@ -15,7 +15,8 @@ use UnitEnum;
 
 /**
  * Chat with AI Pitcar Academy about the business. The answer is written on
- * the queue worker; the page polls until it lands.
+ * the queue worker; the page polls until it lands. Each admin keeps several
+ * chats ("rooms"), listed beside the open one, that can be renamed or deleted.
  */
 class AiAssistant extends Page
 {
@@ -34,6 +35,12 @@ class AiAssistant extends Page
     public string $question = '';
 
     public ?int $conversationId = null;
+
+    public ?int $renamingId = null;
+
+    public string $renameTitle = '';
+
+    public ?int $deletingId = null;
 
     public static function canAccess(): bool
     {
@@ -78,11 +85,99 @@ class AiAssistant extends Page
 
     public function newConversation(): void
     {
-        if ($this->pending()) {
+        $this->resetRoomForms();
+
+        if ($this->conversation()->messages()->doesntExist()) {
             return;
         }
 
-        $this->conversationId = AiConversation::create(['user_id' => auth()->id()])->id;
+        // An untouched empty chat is reused, so repeated clicks do not pile up blanks.
+        $this->conversationId = (AiConversation::where('user_id', auth()->id())->whereNull('title')->whereDoesntHave('messages')->first()
+            ?? AiConversation::create(['user_id' => auth()->id()]))->id;
+    }
+
+    /**
+     * This admin's chats with at least one question, plus the open one, most
+     * recently used first.
+     *
+     * @return Collection<int, AiConversation>
+     */
+    public function rooms(): Collection
+    {
+        return AiConversation::where('user_id', auth()->id())
+            ->where(fn ($q) => $q->whereHas('messages')->orWhere('id', $this->conversationId))
+            ->withCount('messages')
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->limit(50)
+            ->get();
+    }
+
+    public function open(int $id): void
+    {
+        $this->conversationId = $this->owned($id)->id;
+        $this->resetRoomForms();
+    }
+
+    public function startRename(int $id): void
+    {
+        $room = $this->owned($id);
+        $this->deletingId = null;
+        $this->renamingId = $room->id;
+        $this->renameTitle = (string) $room->title;
+    }
+
+    public function saveRename(): void
+    {
+        if ($this->renamingId === null) {
+            return;
+        }
+
+        $this->validate(['renameTitle' => ['required', 'string', 'max:80']], [
+            'renameTitle.required' => 'Nama chat tidak boleh kosong.',
+            'renameTitle.max' => 'Nama chat maksimal 80 karakter.',
+        ]);
+
+        // Renaming is not using the chat, so it keeps its place in the list.
+        $room = $this->owned($this->renamingId);
+        $room->timestamps = false;
+        $room->update(['title' => preg_replace('/\s+/u', ' ', trim($this->renameTitle))]);
+        $this->resetRoomForms();
+    }
+
+    public function cancelRename(): void
+    {
+        $this->resetRoomForms();
+    }
+
+    public function askDelete(int $id): void
+    {
+        $this->renamingId = null;
+        $this->deletingId = $this->owned($id)->id;
+    }
+
+    public function delete(int $id): void
+    {
+        $room = $this->owned($id);
+        $room->delete();
+        $this->resetRoomForms();
+
+        if ($room->id === $this->conversationId) {
+            $this->conversationId = AdminAssistant::conversationFor(auth()->id())->id;
+        }
+    }
+
+    private function owned(int $id): AiConversation
+    {
+        return AiConversation::where('user_id', auth()->id())->findOrFail($id);
+    }
+
+    private function resetRoomForms(): void
+    {
+        $this->renamingId = null;
+        $this->renameTitle = '';
+        $this->deletingId = null;
+        $this->resetValidation('renameTitle');
     }
 
     /** A failed answer is removed with its question, so it can be asked again. */

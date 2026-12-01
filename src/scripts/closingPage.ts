@@ -4,7 +4,9 @@
  * checkout link, the voucher line in the price block, and the phone buy bar.
  */
 
-type Voucher = { code: string; text: string };
+import { mountUrgency, type VoucherTiming } from '../lib/voucherUrgency';
+
+type Voucher = { code: string; text: string; timing: VoucherTiming };
 
 const root = document.querySelector<HTMLElement>('[data-closing]');
 
@@ -36,9 +38,17 @@ if (root) {
     code.textContent = v.code;
     text.append('Voucher ', code, `: ${v.text}. Terpasang otomatis saat kamu lanjut ke checkout.`);
     box.hidden = false;
+    const urgency = document.querySelector<HTMLElement>('[data-cl-urgency]');
+    if (urgency) {
+      mountUrgency(urgency, v.timing, () => {
+        // Expired while the page was open: drop the line and stop carrying the code.
+        voucher = null;
+        box.hidden = true;
+      });
+    }
   }
 
-  type Featured = { code: string; label?: string; type: 'fixed' | 'percent'; amount: number; max_discount?: number | null };
+  type Featured = { code: string; label?: string; type: 'fixed' | 'percent'; amount: number; max_discount?: number | null; ends_at?: string | null; remaining?: number | null };
 
   function describe(v: Featured): string {
     if (v.type === 'percent') {
@@ -59,8 +69,8 @@ if (root) {
           body: JSON.stringify({ code: fromUrl, course: slug }),
         });
         if (res.ok) {
-          const data = (await res.json()) as { code: string; discount: number; total: number };
-          showVoucher({ code: data.code, text: `potongan ${rupiah(data.discount)}, jadi ${rupiah(data.total)}` });
+          const data = (await res.json()) as { code: string; discount: number; total: number; ends_at?: string | null; remaining?: number | null };
+          showVoucher({ code: data.code, text: `potongan ${rupiah(data.discount)}, jadi ${rupiah(data.total)}`, timing: data });
           return;
         }
       }
@@ -69,7 +79,7 @@ if (root) {
       const data = (await res.json()) as { featured_voucher?: Featured | null };
       const featured = data.featured_voucher;
       if (featured && typeof featured.code === 'string' && typeof featured.amount === 'number') {
-        showVoucher({ code: featured.code, text: describe(featured) });
+        showVoucher({ code: featured.code, text: describe(featured), timing: featured });
       }
     } catch {
       // No voucher line is better than a wrong one; the checkout still validates codes.
