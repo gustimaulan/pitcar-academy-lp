@@ -125,7 +125,7 @@ export const carParts: CarPart[] = [
     ],
     symptom: 'AC tidak dingin belum tentu kurang freon. Bisa kompresor, kondensor kotor, atau kelistrikan.',
     program: { interest: 'basic', level: 'Basic', material: 'Sistem Pendingin' },
-    online: { href: '/kelas-online-ac/', label: 'Kelas online AC mobil', price: acCourse.priceDisplay, live: livePriceAttrs('kelas-online-ac', acCourse) },
+    online: { href: '/kelas-online-ac/simulator/', label: 'Kelas online AC mobil', price: acCourse.priceDisplay, live: livePriceAttrs('kelas-online-ac', acCourse) },
   },
   {
     id: 'transmisi',
