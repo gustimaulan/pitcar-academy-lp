@@ -22,7 +22,7 @@ const courses = [
     trackingId: 'kelas-online-ac',
     amount: acCourse.price,
     name: acCourse.name,
-    href: '/kelas-online-ac/',
+    href: '/kelas-online-ac/simulator/',
     price: acCourse.priceDisplay,
     strike: acCourse.strikePriceDisplay,
     includes: acCourse.features.map((f) => f.title),
@@ -32,7 +32,7 @@ const courses = [
     trackingId: 'kelas-inspeksi-mobil-bekas',
     amount: inspectionCourse.price,
     name: inspectionCourse.name,
-    href: '/kelas-online-inspeksi/',
+    href: '/kelas-online-inspeksi/simulator/',
     price: inspectionCourse.priceDisplay,
     strike: inspectionCourse.strikePriceDisplay,
     includes: inspectionCourse.includes.map((i) => i.title),
@@ -93,7 +93,7 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
               <ul class="mt-6 border-t border-line text-[0.9375rem]">
                 {course.includes.map((item) => <li class="border-b border-line py-3">{item}</li>)}
               </ul>
-              <p class="mt-5 text-sm"><a href={course.href}>Lihat lagi isi kelasnya</a></p>
+              <p class="mt-5 text-sm"><a href={course.href} data-back-to-class>Lihat lagi isi kelasnya</a></p>
             </div>
           ))}
         </aside>
@@ -1337,6 +1337,20 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
       (form.elements.namedItem('name') as HTMLInputElement).focus();
     }
   });
+
+  // A buyer from an ad came from the class's ad page, not the 3D page the site links;
+  // "Lihat lagi isi kelasnya" takes them back to the page they actually read.
+  try {
+    const from = document.referrer ? new URL(document.referrer) : null;
+    if (from && from.origin === location.origin) {
+      all('[data-back-to-class]').forEach((link) => {
+        const page = new URL((link as HTMLAnchorElement).href).pathname.replace(/simulator\/$/, '');
+        if (from.pathname === page) (link as HTMLAnchorElement).href = from.pathname + from.search;
+      });
+    }
+  } catch {
+    // A malformed referrer just keeps the default link.
+  }
 
   // Returning from DOKU's page, or reloading mid-payment, resumes the same order.
   // Without an order in the address, only the unpaid order of the class asked for is resumed.

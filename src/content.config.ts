@@ -1077,7 +1077,7 @@ export const onlineCourses: OnlineCourseCard[] = [
   {
     id: 'kelas-online-ac',
     slug: 'kelas-online-ac',
-    href: '/kelas-online-ac/',
+    href: '/kelas-online-ac/simulator/',
     checkoutUrl: acCourse.checkoutUrl,
     name: acCourse.name,
     hook: acCourse.headline,
@@ -1103,8 +1103,8 @@ export const onlineCourses: OnlineCourseCard[] = [
   {
     id: 'kelas-inspeksi-mobil-bekas',
     slug: 'kelas-online-inspeksi',
-    href: '/kelas-online-inspeksi/',
-    checkoutUrl: inspectionCourse.checkoutUrl ?? '/kelas-online-inspeksi/#harga',
+    href: '/kelas-online-inspeksi/simulator/',
+    checkoutUrl: inspectionCourse.checkoutUrl ?? '/kelas-online-inspeksi/simulator/#harga',
     name: inspectionCourse.name,
     hook: inspectionCourse.headline,
     summary:

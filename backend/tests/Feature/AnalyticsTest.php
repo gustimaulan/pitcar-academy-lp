@@ -145,7 +145,7 @@ class AnalyticsTest extends TestCase
 
         Livewire::test(LiveVisitors::class)
             ->assertSee('Sedang di web')
-            ->assertSee('2 di Kelas AC mobil, 1 di Checkout')
+            ->assertSee('2 di Kelas AC mobil (dari iklan), 1 di Checkout')
             ->assertSee('5 halaman dibuka');
     }
 

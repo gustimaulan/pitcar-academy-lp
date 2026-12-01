@@ -1,6 +1,6 @@
 ---
 /**
- * Frame for the ad landing pages that sell one online class and do nothing
+ * Frame for the class pages only the ads link to: one online class and nothing
  * else: no site header or footer, a brand line, the page's sections, and a
  * buy bar pinned to the bottom of a phone once the hero button has scrolled
  * away. The script carries ad attribution and a voucher code into every
@@ -23,7 +23,7 @@ interface Props {
   trackingId: string;
   /** Mirrors the full sales page, so both pages feed the same ad optimisation event. */
   intent: 'begin_checkout' | 'add_to_cart';
-  /** Prefix for data-source-cta values, e.g. "lp_ac". */
+  /** Prefix for data-source-cta values, e.g. "ac_v2". */
   source: string;
 }
 

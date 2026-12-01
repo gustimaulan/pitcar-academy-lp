@@ -3,6 +3,7 @@
 namespace App\Services\Lms;
 
 use App\Enums\OrderStatus;
+use App\Jobs\SendBulkFollowUps;
 use App\Mail\UnpaidOrderFollowUpMail;
 use App\Models\Order;
 use App\Models\OrderFollowUp;
@@ -103,6 +104,109 @@ class UnpaidFollowUps
         })->filter()->values();
     }
 
+    /**
+     * Queues one message per selected order and channel, started by the team
+     * from the order list, and hands them to the queue worker. Paid orders,
+     * orders with a newer one for the same class, bad addresses, and buyers
+     * messaged on that channel in the last day are left out and counted.
+     *
+     * @param  iterable<Order>  $orders
+     * @param  list<string>  $channels
+     * @return array{step: string, queued: array<string, int>, skipped: array<string, int>}
+     */
+    public function queueBulk(iterable $orders, array $channels, ?Voucher $voucher, ?int $userId): array
+    {
+        $step = OrderFollowUp::BULK_PREFIX.now()->format('ymdHis');
+        $channels = array_values(array_intersect(OrderFollowUp::CHANNELS, $channels));
+        $queued = array_fill_keys($channels, 0);
+        $skipped = [];
+        $skip = function (string $reason) use (&$skipped) {
+            $skipped[$reason] = ($skipped[$reason] ?? 0) + 1;
+        };
+
+        foreach ($orders as $order) {
+            $fresh = Order::unpaid()->with('student')->find($order->getKey());
+
+            if ($fresh === null) {
+                $skip('sudah dibayar atau sudah punya akses');
+
+                continue;
+            }
+
+            $superseded = Order::where('student_id', $fresh->student_id)
+                ->where('course_id', $fresh->course_id)
+                ->where('id', '>', $fresh->id)
+                ->exists();
+
+            if ($superseded) {
+                $skip('ada pesanan lebih baru untuk kelas yang sama');
+
+                continue;
+            }
+
+            $any = false;
+
+            foreach ($channels as $channel) {
+                $reason = match (true) {
+                    $channel === 'whatsapp' && ! $this->kirimdev->configured() => 'WhatsApp (kirimdev) belum diatur',
+                    $channel === 'email' && ! filter_var($fresh->student->email, FILTER_VALIDATE_EMAIL) => 'email tidak valid',
+                    $channel === 'whatsapp' && WhatsAppNumber::normalize($fresh->student->whatsapp) === null => 'nomor WhatsApp tidak valid',
+                    $this->messagedRecently($fresh, $channel) => 'sudah dikirimi dalam '.(int) config('followup.bulk_cooldown_hours').' jam terakhir',
+                    default => null,
+                };
+
+                if ($reason !== null) {
+                    $skip(($channel === 'email' ? 'Email' : 'WA').': '.$reason);
+
+                    continue;
+                }
+
+                OrderFollowUp::create([
+                    'order_id' => $fresh->id,
+                    'step' => $step,
+                    'channel' => $channel,
+                    'status' => 'queued',
+                    'voucher_id' => $voucher?->id,
+                ]);
+                $queued[$channel]++;
+                $any = true;
+            }
+
+            if ($any) {
+                $fresh->update(['followed_up_at' => now(), 'followed_up_by' => $userId]);
+            }
+        }
+
+        if (array_sum($queued) > 0) {
+            SendBulkFollowUps::dispatch($step);
+        }
+
+        return ['step' => $step, 'queued' => $queued, 'skipped' => $skipped];
+    }
+
+    /** Sends every message still waiting in one bulk batch. Returns how many were attempted. */
+    public function sendBatch(string $step): int
+    {
+        $tried = 0;
+
+        OrderFollowUp::where('step', $step)->where('status', 'queued')->orderBy('id')->get()
+            ->each(function (OrderFollowUp $row) use (&$tried) {
+                $tried += (int) $this->sendQueued($row);
+            });
+
+        return $tried;
+    }
+
+    /** Anything queued, sending or sent to this order on this channel within the cooldown. */
+    private function messagedRecently(Order $order, string $channel): bool
+    {
+        return OrderFollowUp::where('order_id', $order->id)
+            ->where('channel', $channel)
+            ->whereIn('status', ['queued', 'sending', 'sent'])
+            ->where('created_at', '>=', now()->subHours((int) config('followup.bulk_cooldown_hours')))
+            ->exists();
+    }
+
     /** 1d once a day has passed, 1h before that; never 1h once 1d is due. Null outside the window. */
     public function dueStep(Order $order): ?string
     {
@@ -197,15 +301,17 @@ class UnpaidFollowUps
 
     private function send(OrderFollowUp $row, Order $order): void
     {
-        $resolved = $this->resolve($order, $row->step);
+        $resolved = $this->resolve($order, $row->step, $row);
         $voucher = $resolved['offer']['voucher'] ?? null;
-        $url = self::resumeUrl($order, $row->step, $row->channel, $voucher ?? $resolved['carry']);
+        $url = self::resumeUrl($order, $row->isBulk() ? 'bulk' : $row->step, $row->channel, $voucher ?? $resolved['carry']);
+        // A bulk send reuses the one-day wording: it reaches buyers whose order is at least that old.
+        $copyStep = $row->isBulk() ? OrderFollowUp::STEP_1D : $row->step;
         $attempts = $row->attempts + 1;
 
         try {
             $result = $row->channel === 'email'
-                ? $this->sendEmail($order, $row->step, $url, $resolved)
-                : $this->sendWhatsApp($row, $order, $url, $resolved, $attempts);
+                ? $this->sendEmail($order, $copyStep, $url, $resolved)
+                : $this->sendWhatsApp($row, $order, $copyStep, $url, $resolved, $attempts);
         } catch (Throwable $e) {
             report($e);
             $result = ['ok' => false, 'id' => null, 'error' => Str::limit($e::class.': '.$e->getMessage(), 300), 'retry' => true];
@@ -231,7 +337,7 @@ class UnpaidFollowUps
     }
 
     /** @return array{ok: bool, id: ?string, error: ?string, retry: bool} */
-    private function sendWhatsApp(OrderFollowUp $row, Order $order, string $url, array $resolved, int $attempts): array
+    private function sendWhatsApp(OrderFollowUp $row, Order $order, string $copyStep, string $url, array $resolved, int $attempts): array
     {
         $phone = WhatsAppNumber::normalize($order->student->whatsapp);
 
@@ -243,7 +349,7 @@ class UnpaidFollowUps
         $title = $order->purchaseTitle();
         $total = UnpaidOrderFollowUpMail::rupiah($resolved['total']);
         $offer = $resolved['offer'];
-        $withVoucher = $row->step === OrderFollowUp::STEP_1D && $offer !== null;
+        $withVoucher = $copyStep === OrderFollowUp::STEP_1D && $offer !== null;
 
         // Body variables, in the order of docs/followup-whatsapp-templates.md.
         $params = $withVoucher
@@ -262,7 +368,7 @@ class UnpaidFollowUps
 
         return $this->kirimdev->sendTemplate(
             $phone,
-            FollowUpSettings::template($row->step, $withVoucher),
+            FollowUpSettings::template($copyStep, $withVoucher),
             $params,
             "followup-{$order->id}-{$row->step}-whatsapp-{$attempts}",
         );
@@ -275,13 +381,16 @@ class UnpaidFollowUps
      *
      * @return array{offer: ?array{voucher: Voucher, discount: int, total: int}, carry: ?Voucher, total: int}
      */
-    private function resolve(Order $order, string $step): array
+    private function resolve(Order $order, string $step, ?OrderFollowUp $row = null): array
     {
         $subtotal = $order->subtotalAmount();
         $email = $order->student->email;
         $course = $order->course;
 
-        $offered = ($id = FollowUpSettings::voucherId($step)) ? Voucher::find($id) : null;
+        // A bulk send carries the voucher the team picked for it; the automatic steps use their setting.
+        $offered = $row?->isBulk()
+            ? ($row->voucher_id ? Voucher::find($row->voucher_id) : null)
+            : (($id = FollowUpSettings::voucherId($step)) ? Voucher::find($id) : null);
 
         if ($offered !== null) {
             try {
@@ -327,25 +436,33 @@ class UnpaidFollowUps
             ->limit(20)
             ->get()
             ->each(function (OrderFollowUp $row) use (&$tried) {
-                $claimed = OrderFollowUp::whereKey($row->id)->where('status', 'queued')->update(['status' => 'sending', 'updated_at' => now()]);
-
-                if ($claimed === 0) {
-                    return;
-                }
-
-                $row->refresh();
-                $order = $row->order ? $this->recheck($row->order) : null;
-
-                if ($order === null || $this->dueStep($order) !== $row->step) {
-                    $row->update(['status' => 'skipped', 'error' => 'Pesanan sudah dibayar, diganti pesanan baru, atau lewat batas waktu']);
-
-                    return;
-                }
-
-                $this->send($row, $order);
-                $tried++;
+                $tried += (int) $this->sendQueued($row);
             });
 
         return $tried;
+    }
+
+    /** Claims one waiting row and sends it, unless the buyer paid or the step's window closed meanwhile. */
+    private function sendQueued(OrderFollowUp $row): bool
+    {
+        $claimed = OrderFollowUp::whereKey($row->id)->where('status', 'queued')->update(['status' => 'sending', 'updated_at' => now()]);
+
+        if ($claimed === 0) {
+            return false;
+        }
+
+        $row->refresh();
+        $order = $row->order ? $this->recheck($row->order) : null;
+
+        // Bulk sends have no time window; the automatic steps must still be the one due.
+        if ($order === null || (! $row->isBulk() && $this->dueStep($order) !== $row->step)) {
+            $row->update(['status' => 'skipped', 'error' => 'Pesanan sudah dibayar, diganti pesanan baru, atau lewat batas waktu']);
+
+            return false;
+        }
+
+        $this->send($row, $order);
+
+        return true;
     }
 }

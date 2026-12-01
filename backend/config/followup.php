@@ -23,4 +23,10 @@ return [
 
     // Attempts per message before the panel shows it as failed.
     'max_attempts' => 3,
+
+    // Bulk sends from the order list: a buyer is not messaged on the same channel twice within this many hours.
+    'bulk_cooldown_hours' => (int) env('FOLLOWUP_BULK_COOLDOWN_HOURS', 24),
+
+    // Most orders one bulk send may take, so a mis-click cannot message the whole history.
+    'bulk_max_orders' => 300,
 ];

@@ -4,22 +4,34 @@ namespace App\Filament\Resources\Orders\Tables;
 
 use App\Enums\OrderStatus;
 use App\Models\Order;
+use App\Models\OrderFollowUp;
 use App\Models\OrderItem;
+use App\Models\Voucher;
+use App\Services\Kirimdev\KirimdevClient;
 use App\Services\Lms\AccessWhatsApp;
+use App\Services\Lms\FollowUpSettings;
 use App\Services\Lms\LoginLink;
+use App\Services\Lms\UnpaidFollowUps;
 use App\Support\WhatsAppNumber;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkAction;
+use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Enums\RecordActionsPosition;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 class OrdersTable
 {
@@ -106,16 +118,16 @@ class OrdersTable
                     ->toggleable(),
 
                 TextColumn::make('auto_follow_ups')
-                    ->label('Follow-up otomatis')
+                    ->label('Follow-up terkirim')
                     ->state(fn (Order $record) => $record->followUps
                         ->sortBy(['step', 'channel'])
-                        ->map(fn ($f) => ($f->step === '1h' ? '1 jam' : '1 hari').' '.($f->channel === 'email' ? 'email' : 'WA').': '.$f->statusLabel())
+                        ->map(fn (OrderFollowUp $f) => $f->stepLabel().' '.($f->channel === 'email' ? 'email' : 'WA').': '.$f->statusLabel())
                         ->values()
                         ->all() ?: null)
                     ->listWithLineBreaks()
                     ->placeholder('Belum')
                     ->size('sm')
-                    ->tooltip(fn (Order $record) => $record->followUps->whereNotNull('error')->map(fn ($f) => $f->step.' '.$f->channel.': '.$f->error)->implode("\n") ?: null)
+                    ->tooltip(fn (Order $record) => $record->followUps->whereNotNull('error')->map(fn (OrderFollowUp $f) => $f->stepLabel().' '.$f->channel.': '.$f->error)->implode("\n") ?: null)
                     ->toggleable(),
 
                 TextColumn::make('followed_up_at')
@@ -159,7 +171,22 @@ class OrdersTable
                 SelectFilter::make('course_id')
                     ->label('Kelas')
                     ->relationship('course', 'title'),
+
+                // Narrows the unpaid list to a period before a bulk follow-up.
+                Filter::make('created_at')
+                    ->schema([
+                        DatePicker::make('from')->label('Dipesan dari'),
+                        DatePicker::make('until')->label('Sampai'),
+                    ])
+                    ->query(fn (Builder $query, array $data) => $query
+                        ->when($data['from'] ?? null, fn (Builder $q, $date) => $q->where('orders.created_at', '>=', Carbon::parse($date, config('app.display_timezone'))->startOfDay()->utc()))
+                        ->when($data['until'] ?? null, fn (Builder $q, $date) => $q->where('orders.created_at', '<=', Carbon::parse($date, config('app.display_timezone'))->endOfDay()->utc())))
+                    ->indicateUsing(fn (array $data) => array_filter([
+                        ($data['from'] ?? null) ? 'Dari '.Carbon::parse($data['from'])->format('d M Y') : null,
+                        ($data['until'] ?? null) ? 'Sampai '.Carbon::parse($data['until'])->format('d M Y') : null,
+                    ])),
             ])
+            ->toolbarActions([self::bulkFollowUp()])
             // On the follow-up list the button leads the row, so it never scrolls off a narrow screen.
             ->recordActionsPosition(fn ($livewire) => ($livewire->activeTab ?? null) === 'unpaid' ? RecordActionsPosition::BeforeColumns : null)
             ->recordActions([
@@ -224,6 +251,73 @@ class OrdersTable
                     ->persistent()
                     ->send();
             });
+    }
+
+    /**
+     * Email and WhatsApp to many unpaid orders at once, sent by the queue
+     * worker with the follow-up templates. Paid orders, older duplicates and
+     * buyers messaged in the last day are skipped by the service, not here.
+     */
+    private static function bulkFollowUp(): BulkAction
+    {
+        $kirimdevReady = fn () => app(KirimdevClient::class)->configured();
+
+        return BulkAction::make('bulkFollowUp')
+            ->label('Follow-up massal')
+            ->icon('heroicon-o-megaphone')
+            ->color('warning')
+            ->visible(fn ($livewire) => (auth()->user()?->seesAllLeads() ?? false) && ($livewire->activeTab ?? null) !== 'paid')
+            ->modalHeading('Follow-up massal untuk pesanan terpilih')
+            ->modalDescription('Pesan memakai email dan template WhatsApp follow-up 1 hari. Pesanan yang sudah dibayar, punya pesanan lebih baru untuk kelas yang sama, atau sudah dikirimi lewat kanal itu dalam '.config('followup.bulk_cooldown_hours').' jam terakhir dilewati otomatis.')
+            ->modalSubmitActionLabel('Kirim follow-up')
+            ->fillForm(fn () => ['channels' => $kirimdevReady() ? ['email', 'whatsapp'] : ['email']])
+            ->schema([
+                CheckboxList::make('channels')
+                    ->label('Kirim lewat')
+                    ->options([
+                        'email' => 'Email',
+                        'whatsapp' => 'WhatsApp (kirimdev)',
+                    ])
+                    ->disableOptionWhen(fn (string $value) => $value === 'whatsapp' && ! $kirimdevReady())
+                    ->helperText(fn () => $kirimdevReady()
+                        ? 'WhatsApp memakai template '.FollowUpSettings::template(OrderFollowUp::STEP_1D).' atau '.FollowUpSettings::template(OrderFollowUp::STEP_1D, true).' (dengan voucher). Template harus sudah disetujui Meta.'
+                        : 'WhatsApp belum bisa dipakai: kirimdev belum diatur di server.')
+                    ->required()
+                    ->validationMessages(['required' => 'Pilih minimal satu kanal.']),
+                Select::make('voucher_id')
+                    ->label('Voucher (opsional)')
+                    ->placeholder('Tanpa voucher')
+                    ->options(fn () => Voucher::where('is_active', true)->latest()->get()
+                        ->filter(fn (Voucher $v) => $v->isCurrentlyUsable())
+                        ->mapWithKeys(fn (Voucher $v) => [$v->id => $v->code.($v->label ? ', '.$v->label : '')]))
+                    ->helperText('Voucher hanya disebut kalau masih berlaku untuk pesanan itu. Kalau tidak, pesannya terkirim tanpa voucher.'),
+            ])
+            ->action(function (Collection $records, array $data, UnpaidFollowUps $followUps) {
+                $max = (int) config('followup.bulk_max_orders');
+
+                if ($records->count() > $max) {
+                    Notification::make()->danger()
+                        ->title('Terlalu banyak pesanan')
+                        ->body("Maksimal {$max} pesanan sekali kirim. Persempit dengan filter tanggal atau kelas.")
+                        ->send();
+
+                    return;
+                }
+
+                $voucher = filled($data['voucher_id'] ?? null) ? Voucher::find($data['voucher_id']) : null;
+                $result = $followUps->queueBulk($records, $data['channels'], $voucher, auth()->id());
+                $queued = array_sum($result['queued']);
+                $skipped = collect($result['skipped'])->map(fn (int $n, string $why) => "{$n} dilewati ({$why})")->implode('. ');
+                $channels = collect($result['queued'])->filter()->map(fn (int $n, string $c) => $n.' '.($c === 'email' ? 'email' : 'WhatsApp'))->implode(' dan ');
+
+                Notification::make()
+                    ->{$queued > 0 ? 'success' : 'warning'}()
+                    ->title($queued > 0 ? "{$channels} sedang dikirim" : 'Tidak ada pesan yang dikirim')
+                    ->body(trim(($queued > 0 ? 'Status tiap pesan muncul di kolom "Follow-up terkirim". ' : '').($skipped ? $skipped.'.' : '')) ?: null)
+                    ->persistent()
+                    ->send();
+            })
+            ->deselectRecordsAfterCompletion();
     }
 
     private static function followUpMessage(Order $order): string
