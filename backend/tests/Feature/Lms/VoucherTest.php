@@ -248,6 +248,20 @@ class VoucherTest extends TestCase
         $this->preview()->assertOk();
     }
 
+    public function test_payloads_carry_remaining_quota_for_the_deadline_line(): void
+    {
+        $limited = $this->voucher(['quota' => 5, 'show_at_checkout' => true, 'ends_at' => now()->addDay()]);
+        $this->paidOrder($limited);
+
+        $this->getJson('/api/checkout/courses/kelas-online-ac')
+            ->assertJsonPath('featured_voucher.remaining', 4)
+            ->assertJsonPath('featured_voucher.ends_at', $limited->ends_at->toIso8601String());
+        $this->preview()->assertOk()->assertJsonPath('remaining', 4);
+
+        $limited->update(['quota' => null]);
+        $this->preview()->assertOk()->assertJsonPath('remaining', null);
+    }
+
     public function test_featured_voucher_is_in_the_course_payload(): void
     {
         $this->getJson('/api/checkout/courses/kelas-online-ac')->assertJsonPath('featured_voucher', null);

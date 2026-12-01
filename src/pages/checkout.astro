@@ -107,11 +107,15 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
           <form data-view-step="form" class="mt-8 flex flex-col gap-5" novalidate>
             <!-- The voucher the team chose to show here, offered before the buyer types anything. -->
             <div class="co-v-offer" data-v-offer hidden>
-              <p class="min-w-0">
-                <span class="co-v-offer-label">Voucher untukmu</span>
-                <span class="mt-1 block leading-snug"><strong class="co-v-code" data-v-offer-code></strong> <span data-v-offer-desc></span></span>
-              </p>
-              <button type="button" class="btn btn-primary shrink-0" data-v-use>Pakai voucher</button>
+              <div class="min-w-0 flex-1">
+                <p class="co-v-offer-label">Voucher untukmu</p>
+                <p class="mt-1 leading-snug"><strong class="co-v-code" data-v-offer-code></strong> <span data-v-offer-desc></span></p>
+                <div class="co-v-urgency" data-v-offer-urgency hidden>
+                  <p class="co-v-urgency-main"><svg data-u-icon class="co-v-clock" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.25" fill="none" stroke="currentColor" stroke-width="1.75" /><path d="M10 5.75V10l3 2" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" /></svg><span data-u-main></span> <span class="co-v-digits" data-u-clock aria-hidden="true"></span></p>
+                  <p class="co-v-urgency-note" data-u-note hidden></p>
+                </div>
+              </div>
+              <button type="button" class="btn btn-primary w-full sm:w-auto" data-v-use>Pakai voucher</button>
             </div>
             <div class="flex flex-col gap-1.5">
               <label for="co-name" class="text-sm font-semibold">Nama lengkap</label>
@@ -141,11 +145,17 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
               </div>
               <p id="co-voucher-err" data-error="voucher" class="co-error" hidden></p>
             </div>
-            <div class="co-v-applied" data-v-applied role="status" hidden>
-              <p class="min-w-0 leading-snug">
-                <svg class="co-v-tick" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="square" /></svg>
-                Voucher <strong class="co-v-code" data-v-applied-code></strong> terpasang, potongan <strong data-v-applied-amount></strong>.
-              </p>
+            <div class="co-v-applied" data-v-applied hidden>
+              <div class="min-w-0 flex-1">
+                <p class="leading-snug" role="status">
+                  <svg class="co-v-tick" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="square" /></svg>
+                  Voucher <strong class="co-v-code" data-v-applied-code></strong> terpasang, potongan <strong data-v-applied-amount></strong>.
+                </p>
+                <div class="co-v-urgency" data-v-applied-urgency hidden>
+                  <p class="co-v-urgency-main"><svg data-u-icon class="co-v-clock" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.25" fill="none" stroke="currentColor" stroke-width="1.75" /><path d="M10 5.75V10l3 2" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" /></svg><span data-u-main></span> <span class="co-v-digits" data-u-clock aria-hidden="true"></span></p>
+                  <p class="co-v-urgency-note" data-u-note hidden></p>
+                </div>
+              </div>
               <button type="button" class="btn btn-ghost shrink-0" data-v-remove>Hapus</button>
             </div>
             <section class="co-sum" aria-labelledby="co-sum-title" data-total hidden>
@@ -664,6 +674,42 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
     vertical-align: -0.2em;
     color: rgb(var(--accent));
   }
+  /* The deadline line: real end date or quota only (src/lib/voucherUrgency.ts). */
+  .co-v-urgency {
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px dashed rgb(var(--accent) / 0.45);
+  }
+  .co-v-urgency-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    font-weight: 700;
+    color: rgb(var(--accent));
+  }
+  .co-v-clock {
+    width: 1.125rem;
+    height: 1.125rem;
+    flex: none;
+  }
+  .co-v-digits {
+    font-family: 'Barlow Condensed', ui-sans-serif, system-ui, sans-serif;
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .co-v-digits:empty {
+    display: none;
+  }
+  .co-v-urgency-note {
+    margin-top: 0.25rem;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: rgb(var(--muted));
+  }
   .co-sum-voucher {
     color: rgb(var(--accent));
   }
@@ -680,6 +726,7 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
 
 <script>
   import { readMetaCookie } from '../lib/leads';
+  import { mountUrgency } from '../lib/voucherUrgency';
 
   const root = document.querySelector<HTMLElement>('[data-checkout-root]')!;
   const api = root.dataset.api ?? '';
@@ -714,8 +761,8 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
   type Order = { order: string; course: string; status: string; amount: number; items?: Item[]; payment_url: string | null; expires_at: string | null };
   type CoursePrice = { slug: string; title: string; tracking_id: string; price: number; strike_price: number | null };
   type Offer = CoursePrice & { offer_price: number; headline: string | null };
-  type Featured = { code: string; label: string | null; type: 'fixed' | 'percent'; amount: number; max_discount: number | null; ends_at: string | null };
-  type Applied = { code: string; discount: number; total: number };
+  type Featured = { code: string; label: string | null; type: 'fixed' | 'percent'; amount: number; max_discount: number | null; ends_at: string | null; remaining?: number | null };
+  type Applied = { code: string; discount: number; total: number; ends_at: string | null; remaining: number | null };
   let current: Order | null = null;
   let timer: number | undefined;
 
@@ -886,24 +933,42 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
     const off = v.type === 'percent'
       ? `potongan ${v.amount}%${v.max_discount ? `, maksimal ${rupiah(v.max_discount)}` : ''}`
       : `potongan ${rupiah(v.amount)}`;
-    const until = v.ends_at
-      ? `, berlaku sampai ${new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).format(new Date(v.ends_at))} WIB`
-      : '';
-    return `${v.label ? `${v.label}: ` : ''}${off}${until}.`;
+    return `${v.label ? `${v.label}: ` : ''}${off}.`;
   }
 
+  // The deadline lines tick every second; each render starts them afresh.
+  let stopOfferClock = () => {};
+  let stopAppliedClock = () => {};
+
   function renderVoucher() {
+    stopOfferClock();
+    stopAppliedClock();
+
     const offer = $('[data-v-offer]');
     offer.hidden = !featured || !!applied;
-    if (featured) {
+    if (featured && !applied) {
       $('[data-v-offer-code]').textContent = featured.code;
       $('[data-v-offer-desc]').textContent = describe(featured);
+      $('[data-v-use]').textContent = featured.type === 'fixed' ? `Pakai, hemat ${rupiah(featured.amount)}` : 'Pakai voucher';
+      stopOfferClock = mountUrgency($('[data-v-offer-urgency]'), featured, () => {
+        featured = null;
+        renderVoucher();
+      });
     }
+
     $('[data-v-manual]').hidden = !!applied;
     $('[data-v-applied]').hidden = !applied;
     if (applied) {
       $('[data-v-applied-code]').textContent = applied.code;
       $('[data-v-applied-amount]').textContent = rupiah(applied.discount);
+      const code = applied.code;
+      stopAppliedClock = mountUrgency($('[data-v-applied-urgency]'), applied, () => {
+        // The server would refuse it at payment; say so now and show the real total.
+        applied = null;
+        renderVoucher();
+        updateTotal();
+        setError('voucher', `Voucher ${code} sudah berakhir. Total sudah dihitung ulang tanpa voucher.`);
+      });
     }
   }
 
@@ -923,7 +988,7 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
       });
       const body = await res.json().catch(() => ({}));
       if (res.ok) {
-        applied = { code: body.code, discount: body.discount, total: body.total };
+        applied = { code: body.code, discount: body.discount, total: body.total, ends_at: body.ends_at ?? null, remaining: body.remaining ?? null };
         if (from !== 'recheck') window.trackFunnelEvent?.('voucher_apply', { coupon: body.code, discount: body.discount, source: from });
       } else {
         const had = applied;

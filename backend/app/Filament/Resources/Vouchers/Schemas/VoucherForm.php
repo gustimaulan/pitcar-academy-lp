@@ -83,13 +83,13 @@ class VoucherForm
 
                     DateTimePicker::make('starts_at')->label('Mulai')->timezone($tz)->seconds(false),
                     DateTimePicker::make('ends_at')->label('Berakhir')->timezone($tz)->seconds(false)->after('starts_at')
-                        ->helperText('Waktu WIB. Kosong berarti tanpa batas waktu.'),
+                        ->helperText('Waktu WIB. Checkout dan halaman kelas menampilkan tanggal ini, dan hitung mundur di 48 jam terakhir. Kosong berarti tanpa batas waktu, jadi tidak ada batas waktu yang ditampilkan.'),
 
                     TextInput::make('quota')
                         ->label('Kuota')
                         ->numeric()
                         ->minValue(1)
-                        ->helperText('Yang terhitung hanya pesanan yang sudah dibayar. Kosong berarti tanpa batas.'),
+                        ->helperText('Yang terhitung hanya pesanan yang sudah dibayar. Checkout menampilkan sisa kuotanya. Kosong berarti tanpa batas.'),
 
                     Toggle::make('one_per_email')
                         ->label('Satu email, satu kali pakai')

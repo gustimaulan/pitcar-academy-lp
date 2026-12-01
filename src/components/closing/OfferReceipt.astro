@@ -65,8 +65,16 @@ const { id = 'paket', heading, lead, lines, slug, students, priceDisplay, strike
         </p>
         <p class="mt-2 text-right text-sm font-semibold text-accent">Hemat {savingsDisplay}</p>
 
-        <div class="mt-6 border-t border-line pt-5" data-cl-voucher hidden>
-          <p class="g-node leading-relaxed" data-cl-voucher-text></p>
+        <div class="mt-6 border border-dashed border-accent p-4" data-cl-voucher hidden>
+          <p class="leading-relaxed" data-cl-voucher-text></p>
+          <div class="mt-3 border-t border-dashed border-accent/50 pt-3" data-cl-urgency hidden>
+            <p class="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold text-accent">
+              <svg data-u-icon class="h-[1.125rem] w-[1.125rem] shrink-0" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.25" fill="none" stroke="currentColor" stroke-width="1.75" /><path d="M10 5.75V10l3 2" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" /></svg>
+              <span data-u-main></span>
+              <span class="g-num text-2xl empty:hidden" data-u-clock aria-hidden="true"></span>
+            </p>
+            <p class="mt-1 text-sm leading-relaxed text-muted" data-u-note hidden></p>
+          </div>
         </div>
 
         <a href={checkoutUrl} data-checkout data-source-cta={`${source}_receipt`} class="btn btn-primary mt-7 w-full">{ctaLabel}</a>
