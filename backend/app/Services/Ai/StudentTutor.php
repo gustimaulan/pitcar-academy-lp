@@ -41,29 +41,56 @@ class StudentTutor
     {
         $since = CarbonImmutable::now(config('app.display_timezone'))->startOfDay()->utc();
         $used = AiMessage::where('role', 'user')->where('created_at', '>=', $since)
-            ->whereHas('conversation', fn ($q) => $q->where('student_id', $student->id))
+            // Deleted chats still count, so deleting one never gives questions back.
+            ->whereHas('conversation', fn ($q) => $q->withTrashed()->where('student_id', $student->id))
             ->count();
 
         return max(0, $this->limit() - $used);
     }
 
+    /** The chat the student used last in this class. */
     public function conversation(Student $student, Course $course): ?AiConversation
     {
-        return AiConversation::where('student_id', $student->id)->where('course_id', $course->id)->latest('id')->first();
+        return AiConversation::where('student_id', $student->id)->where('course_id', $course->id)->latest('updated_at')->latest('id')->first();
     }
 
     /**
-     * Answers one question, streaming the text to $onText. Returns the saved
-     * answer; on failure the question is removed so it does not count.
+     * A chat to start in. An untouched empty one is reused, so pressing
+     * "Chat baru" again and again does not pile up empty chats.
+     */
+    public function fresh(Student $student, Course $course): AiConversation
+    {
+        $empty = AiConversation::where('student_id', $student->id)->where('course_id', $course->id)
+            ->whereNull('title')->doesntHave('messages')->latest('id')->first();
+
+        if ($empty === null) {
+            return AiConversation::create(['student_id' => $student->id, 'course_id' => $course->id]);
+        }
+
+        $empty->touch();
+
+        return $empty;
+    }
+
+    /**
+     * Answers one question in $room (or the last chat), streaming the text to
+     * $onText. A full chat continues in a new one. Returns the saved answer;
+     * on failure the question is removed so it does not count.
      *
      * @param  callable(string): void  $onText
      */
-    public function ask(Student $student, Course $course, string $question, ?Lesson $lesson, callable $onText): AiMessage
+    public function ask(Student $student, Course $course, string $question, ?Lesson $lesson, callable $onText, ?AiConversation $room = null): AiMessage
     {
-        $conversation = $this->conversation($student, $course);
+        $conversation = $room ?? $this->conversation($student, $course);
+        $created = false;
+        $titled = false;
 
         if ($conversation === null || $conversation->messages()->where('role', 'user')->count() >= self::MAX_QUESTIONS) {
-            $conversation = AiConversation::create(['student_id' => $student->id, 'course_id' => $course->id, 'title' => str($question)->limit(80)->toString()]);
+            $conversation = AiConversation::create(['student_id' => $student->id, 'course_id' => $course->id, 'title' => AiConversation::titleFrom($question)]);
+            $created = true;
+        } elseif ($conversation->title === null) {
+            $conversation->update(['title' => AiConversation::titleFrom($question)]);
+            $titled = true;
         }
 
         $history = $conversation->messages()->where('status', AiMessage::DONE)->get();
@@ -79,6 +106,11 @@ class StudentTutor
             );
         } catch (Throwable $e) {
             $asked->delete();
+            if ($created) {
+                $conversation->forceDelete();
+            } elseif ($titled) {
+                $conversation->update(['title' => null]);
+            }
             throw $e;
         }
 

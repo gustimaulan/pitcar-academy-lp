@@ -75,7 +75,7 @@ class OrderResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['student', 'course', 'items.course', 'latestWhatsApp', 'followedUpBy']);
+        return parent::getEloquentQuery()->with(['student', 'course', 'items.course', 'latestWhatsApp', 'followedUpBy', 'followUps']);
     }
 
     public static function table(Table $table): Table

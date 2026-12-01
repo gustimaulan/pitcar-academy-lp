@@ -1,0 +1,38 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "WABA_ID",
+      "changes": [
+        {
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": { "display_phone_number": "62851176008029", "phone_number_id": "106540352242922" },
+            "contacts": [ { "profile": { "name": "John Doe" }, "wa_id": "628111111111" } ],
+            "messages": [
+              {
+                "from": "628111111111",
+                "id": "wamid.TEXT0001",
+                "timestamp": "1716480000",
+                "type": "text",
+                "text": { "body": "Halo, kelas AC mobil harganya berapa?" }
+              }
+            ]
+          },
+          "field": "messages"
+        }
+      ]
+    }
+  ],
+  "kirim": {
+    "conversation_id": "cnv_01HXYZABCDEFGHJKMNPQRSTVWX",
+    "contact_id": "ctc_01HXYZABCDEFGHJKMNPQRSTVWX",
+    "message_id": "msg_01HXYZABCDEFGHJKMNPQRSTVWX",
+    "phone_number_id": "106540352242922",
+    "labels": [ { "id": "lbl_01ABC", "name": "VIP", "color": "#6366f1" } ],
+    "conversation": { "status": "open", "assigned_to": null },
+    "contact": { "name": "John Doe", "phone_number": "+628111111111" },
+    "media_url": null,
+    "media_status": null
+  }
+}

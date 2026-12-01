@@ -50,6 +50,7 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
   description="Isi data, pilih cara bayar, dan kelas langsung terbuka setelah pembayaran diterima."
   canonical="/checkout/"
   world="garage"
+  defaultTheme="light"
   bare
   ownThemeToggle
   noindex
@@ -104,6 +105,14 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
           </ol>
 
           <form data-view-step="form" class="mt-8 flex flex-col gap-5" novalidate>
+            <!-- The voucher the team chose to show here, offered before the buyer types anything. -->
+            <div class="co-v-offer" data-v-offer hidden>
+              <p class="min-w-0">
+                <span class="co-v-offer-label">Voucher untukmu</span>
+                <span class="mt-1 block leading-snug"><strong class="co-v-code" data-v-offer-code></strong> <span data-v-offer-desc></span></span>
+              </p>
+              <button type="button" class="btn btn-primary shrink-0" data-v-use>Pakai voucher</button>
+            </div>
             <div class="flex flex-col gap-1.5">
               <label for="co-name" class="text-sm font-semibold">Nama lengkap</label>
               <input id="co-name" name="name" type="text" autocomplete="name" required class="co-input" aria-describedby="co-name-err" />
@@ -117,12 +126,28 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
             </div>
             <div class="flex flex-col gap-1.5">
               <label for="co-wa" class="text-sm font-semibold">Nomor WhatsApp</label>
-              <input id="co-wa" name="whatsapp" type="tel" autocomplete="tel" inputmode="tel" placeholder="081234567890" required class="co-input" aria-describedby="co-wa-err" />
+              <input id="co-wa" name="whatsapp" type="tel" autocomplete="tel" inputmode="tel" placeholder="081234567890" required class="co-input" aria-describedby="co-wa-hint co-wa-err" />
+              <p id="co-wa-hint" class="text-sm text-muted">Dipakai untuk info pesanan, pengingat pembayaran, dan akses kelas.</p>
               <p id="co-wa-err" data-error="whatsapp" class="co-error" hidden></p>
             </div>
             <fieldset class="mt-2 flex flex-col gap-5" data-upsell data-covers={JSON.stringify(bumpCovers)} hidden>
               <legend class="co-bump-legend">Tunggu dulu! Ada penawaran khusus untukmu</legend>
             </fieldset>
+            <div class="flex flex-col gap-1.5" data-v-manual>
+              <label for="co-voucher" class="text-sm font-semibold">Kode voucher <span class="font-normal text-muted">(kalau punya)</span></label>
+              <div class="flex gap-2">
+                <input id="co-voucher" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" class="co-input min-w-0 flex-1 uppercase" aria-describedby="co-voucher-err" data-v-input />
+                <button type="button" class="btn btn-ghost shrink-0" data-v-check>Pakai</button>
+              </div>
+              <p id="co-voucher-err" data-error="voucher" class="co-error" hidden></p>
+            </div>
+            <div class="co-v-applied" data-v-applied role="status" hidden>
+              <p class="min-w-0 leading-snug">
+                <svg class="co-v-tick" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="square" /></svg>
+                Voucher <strong class="co-v-code" data-v-applied-code></strong> terpasang, potongan <strong data-v-applied-amount></strong>.
+              </p>
+              <button type="button" class="btn btn-ghost shrink-0" data-v-remove>Hapus</button>
+            </div>
             <section class="co-sum" aria-labelledby="co-sum-title" data-total hidden>
               <h2 id="co-sum-title" class="co-sum-title">Rincian harga</h2>
               <ul class="co-sum-items" data-sum-items></ul>
@@ -130,6 +155,10 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
                 <div class="co-sum-row" data-sum-normal-row>
                   <dt>Harga normal</dt>
                   <dd><s class="co-sum-strike" data-sum-normal></s></dd>
+                </div>
+                <div class="co-sum-row co-sum-voucher" data-sum-voucher-row hidden>
+                  <dt>Voucher <span data-sum-voucher-code></span></dt>
+                  <dd class="g-num" data-sum-voucher></dd>
                 </div>
                 <div class="co-sum-row co-sum-save" data-sum-save-row>
                   <dt>Kamu hemat</dt>
@@ -592,6 +621,56 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
     font-size: 0.875rem;
     color: rgb(var(--muted));
   }
+  /* The voucher offer reads as a coupon: a dashed red edge on the bench tint, so it is
+     found before the first field without competing with the buy button below. */
+  .co-v-offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.875rem 1.25rem;
+    padding: 1rem 1.125rem;
+    border: 1.5px dashed rgb(var(--accent));
+    background: rgb(var(--ground-alt));
+  }
+  .co-v-offer-label {
+    font-family: 'Barlow Condensed', ui-sans-serif, system-ui, sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    line-height: 1.1;
+    text-transform: uppercase;
+    color: rgb(var(--accent));
+  }
+  .co-v-code {
+    font-family: 'Barlow Condensed', ui-sans-serif, system-ui, sans-serif;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .co-v-applied {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.5rem 0.5rem 0.5rem 1rem;
+    border: 1px solid rgb(var(--accent));
+  }
+  .co-v-tick {
+    display: inline-block;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin-right: 0.25rem;
+    vertical-align: -0.2em;
+    color: rgb(var(--accent));
+  }
+  .co-sum-voucher {
+    color: rgb(var(--accent));
+  }
+  .co-sum-voucher dd {
+    font-size: 1.375rem;
+    line-height: 1;
+  }
   .co-error {
     font-size: 0.875rem;
     font-weight: 600;
@@ -635,6 +714,8 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
   type Order = { order: string; course: string; status: string; amount: number; items?: Item[]; payment_url: string | null; expires_at: string | null };
   type CoursePrice = { slug: string; title: string; tracking_id: string; price: number; strike_price: number | null };
   type Offer = CoursePrice & { offer_price: number; headline: string | null };
+  type Featured = { code: string; label: string | null; type: 'fixed' | 'percent'; amount: number; max_discount: number | null; ends_at: string | null };
+  type Applied = { code: string; discount: number; total: number };
   let current: Order | null = null;
   let timer: number | undefined;
 
@@ -654,6 +735,8 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
   })();
   let course: CoursePrice | null = null;
   let offers: Offer[] = [];
+  let featured: Featured | null = null;
+  let applied: Applied | null = null;
 
   const selected = () =>
     offers.filter((offer) => upsell.querySelector<HTMLInputElement>(`[data-addon="${CSS.escape(offer.slug)}"]`)?.checked);
@@ -676,9 +759,14 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
       },
       ...selected().map((o) => ({ title: o.title, note: 'Tambahan bundling', normal: Math.max(o.price, o.offer_price), price: o.offer_price })),
     ];
-    const total = lines.reduce((sum, l) => sum + l.price, 0);
+    const discount = applied?.discount ?? 0;
+    const total = lines.reduce((sum, l) => sum + l.price, 0) - discount;
     const normal = lines.reduce((sum, l) => sum + l.normal, 0);
     const saving = normal - total;
+
+    $('[data-sum-voucher-row]').hidden = !applied;
+    $('[data-sum-voucher-code]').textContent = applied?.code ?? '';
+    $('[data-sum-voucher]').textContent = applied ? `−${rupiah(discount)}` : '';
 
     const template = document.querySelector<HTMLTemplateElement>('#co-sum-item')!;
     $('[data-sum-items]').replaceChildren(
@@ -757,6 +845,8 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
       }
       box.addEventListener('change', () => {
         updateTotal();
+        // The discount depends on the basket (a percentage, a minimum), so the server prices it again.
+        if (applied) applyVoucher(applied.code, 'recheck');
         window.trackFunnelEvent?.('checkout_upsell_toggle', { item_id: offer.tracking_id, item_name: offer.title, checked: box.checked, value: offer.offer_price });
       });
       upsell.append(card);
@@ -772,9 +862,10 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
     try {
       const res = await fetch(`${api}/api/checkout/courses/${encodeURIComponent(slug)}`, { headers: { Accept: 'application/json' } });
       if (res.ok) {
-        const data: { course: CoursePrice; offers: Offer[] } = await res.json();
+        const data: { course: CoursePrice; offers: Offer[]; featured_voucher?: Featured | null } = await res.json();
         course = data.course;
         offers = data.offers ?? [];
+        featured = data.featured_voucher ?? null;
         panel.querySelector<HTMLElement>('[data-price]')!.textContent = rupiah(course.price);
         panel.querySelector<HTMLElement>('[data-strike]')!.textContent = course.strike_price ? rupiah(course.strike_price) : '';
         renderOffers();
@@ -783,7 +874,102 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
       // The class still sells at the printed price, without the bundle.
     }
     updateTotal();
+    // A code in the link (a follow-up message, an ad, the admin's copy button) is applied for the buyer.
+    const fromLink = params.get('voucher')?.trim();
+    if (fromLink) await applyVoucher(fromLink, 'link');
+    else renderVoucher();
   }
+
+  const voucherInput = $<HTMLInputElement>('[data-v-input]');
+
+  function describe(v: Featured): string {
+    const off = v.type === 'percent'
+      ? `potongan ${v.amount}%${v.max_discount ? `, maksimal ${rupiah(v.max_discount)}` : ''}`
+      : `potongan ${rupiah(v.amount)}`;
+    const until = v.ends_at
+      ? `, berlaku sampai ${new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).format(new Date(v.ends_at))} WIB`
+      : '';
+    return `${v.label ? `${v.label}: ` : ''}${off}${until}.`;
+  }
+
+  function renderVoucher() {
+    const offer = $('[data-v-offer]');
+    offer.hidden = !featured || !!applied;
+    if (featured) {
+      $('[data-v-offer-code]').textContent = featured.code;
+      $('[data-v-offer-desc]').textContent = describe(featured);
+    }
+    $('[data-v-manual]').hidden = !!applied;
+    $('[data-v-applied]').hidden = !applied;
+    if (applied) {
+      $('[data-v-applied-code]').textContent = applied.code;
+      $('[data-v-applied-amount]').textContent = rupiah(applied.discount);
+    }
+  }
+
+  /** Asks the server what the code is worth for this basket; the server prices the order the same way. */
+  async function applyVoucher(code: string, from: 'typed' | 'offer' | 'link' | 'recheck') {
+    if (!course) return;
+    setError('voucher', null);
+    const check = $<HTMLButtonElement>('[data-v-check]');
+    check.disabled = true;
+    check.textContent = 'Memeriksa';
+    try {
+      const email = (form.elements.namedItem('email') as HTMLInputElement).value.trim();
+      const res = await fetch(`${api}/api/checkout/voucher`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, course: course.slug, addons: selected().map((o) => o.slug), ...(email ? { email } : {}) }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok) {
+        applied = { code: body.code, discount: body.discount, total: body.total };
+        if (from !== 'recheck') window.trackFunnelEvent?.('voucher_apply', { coupon: body.code, discount: body.discount, source: from });
+      } else {
+        const had = applied;
+        applied = null;
+        voucherInput.value = code.toUpperCase();
+        const reason = res.status === 429
+          ? 'Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.'
+          : body.message ?? 'Kode voucher belum bisa diperiksa. Coba lagi.';
+        setError('voucher', had && from === 'recheck' ? `Voucher ${had.code} dilepas: ${reason}` : reason);
+      }
+    } catch {
+      setError('voucher', 'Tidak bisa memeriksa voucher. Periksa koneksi internetmu, lalu coba lagi.');
+    } finally {
+      check.disabled = false;
+      check.textContent = 'Pakai';
+      renderVoucher();
+      updateTotal();
+    }
+  }
+
+  function typedVoucher() {
+    const code = voucherInput.value.trim();
+    if (!code) {
+      setError('voucher', 'Tulis kode vouchernya dulu.');
+      voucherInput.focus();
+      return;
+    }
+    applyVoucher(code, 'typed');
+  }
+
+  $('[data-v-check]').addEventListener('click', typedVoucher);
+  // Enter in the code field checks the code instead of submitting the whole form.
+  voucherInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      typedVoucher();
+    }
+  });
+  $('[data-v-use]').addEventListener('click', () => featured && applyVoucher(featured.code, 'offer'));
+  $('[data-v-remove]').addEventListener('click', () => {
+    applied = null;
+    voucherInput.value = '';
+    renderVoucher();
+    updateTotal();
+    voucherInput.focus();
+  });
 
   /** Where the buyer came from, for the order record and Meta's server-side match. */
   function attribution() {
@@ -882,7 +1068,7 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
     if (!el) return;
     el.textContent = message ?? '';
     el.hidden = !message;
-    const input = form.elements.namedItem(field);
+    const input = field === 'voucher' ? voucherInput : form.elements.namedItem(field);
     if (input instanceof HTMLInputElement) input.setAttribute('aria-invalid', message ? 'true' : 'false');
   }
 
@@ -1065,6 +1251,7 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     ['name', 'email', 'whatsapp', 'form'].forEach((f) => setError(f, null));
+    if (applied) setError('voucher', null);
 
     const data = Object.fromEntries(new FormData(form)) as Record<string, string>;
     const missing: [string, string][] = [];
@@ -1089,6 +1276,7 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
           whatsapp: data.whatsapp,
           course: params.get('kelas'),
           addons: selected().map((o) => o.slug),
+          ...(applied ? { voucher: applied.code } : {}),
           attribution: attribution(),
           // Only this class's own unpaid order can be reused; the server checks the rest.
           order: orderFor(params.get('kelas')),
@@ -1097,6 +1285,15 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
       });
       const body = await res.json().catch(() => ({}));
 
+      // The voucher ran out or expired between checking it and paying: say so at the code field.
+      if (res.status === 422 && typeof body.code === 'string' && body.code.startsWith('voucher_')) {
+        applied = null;
+        renderVoucher();
+        updateTotal();
+        setError('voucher', `${body.message ?? 'Voucher tidak berlaku.'} Total sudah dihitung ulang tanpa voucher.`);
+        voucherInput.focus();
+        return;
+      }
       if (res.status === 422 && body.errors) {
         Object.entries(body.errors as Record<string, string[]>).forEach(([f, m]) => setError(f in data ? f : 'form', m[0]));
         return;

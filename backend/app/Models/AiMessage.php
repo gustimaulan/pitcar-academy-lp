@@ -13,6 +13,9 @@ class AiMessage extends Model
 
     public const FAILED = 'failed';
 
+    /** A new message moves its chat to the top of the list. */
+    protected $touches = ['conversation'];
+
     protected $fillable = ['conversation_id', 'role', 'content', 'status', 'error', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens'];
 
     public function conversation(): BelongsTo

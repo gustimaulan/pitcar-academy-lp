@@ -23,6 +23,7 @@ class StoreCheckoutRequest extends FormRequest
             // Slugs of courses the main course offers at checkout; prices come from the server.
             'addons' => ['nullable', 'array', 'max:5'],
             'addons.*' => ['string', 'max:120'],
+            'voucher' => ['nullable', 'string', 'max:40'],
             // Where the buyer came from, kept on the order for ad reporting.
             'attribution' => ['nullable', 'array'],
             'attribution.landing_page' => ['nullable', 'string', 'max:2000'],

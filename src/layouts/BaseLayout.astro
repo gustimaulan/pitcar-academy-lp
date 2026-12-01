@@ -41,6 +41,8 @@ interface Props {
   livePrice?: { slug: string; course: { price: number; strikePriceDisplay: string } };
   /** A bare page that places ThemeToggle in its own top strip sets this. */
   ownThemeToggle?: boolean;
+  /** Overrides the world's default theme. A visitor's stored choice still wins. */
+  defaultTheme?: 'light' | 'dark';
 }
 
 const {
@@ -62,9 +64,10 @@ const {
   world,
   livePrice,
   ownThemeToggle = false,
+  defaultTheme,
 } = Astro.props;
 
-const defaultDark = world === 'garage';
+const defaultDark = defaultTheme ? defaultTheme === 'dark' : world === 'garage';
 
 // Site id, not a credential — it ships in the page either way. Defaulted for
 // the same reason as the analytics property: silently losing measurement is

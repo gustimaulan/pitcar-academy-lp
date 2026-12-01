@@ -1,0 +1,27 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "WABA_ID",
+      "changes": [
+        {
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": { "display_phone_number": "62851176008029", "phone_number_id": "106540352242922" },
+            "contacts": [ { "profile": { "name": "John Doe" }, "wa_id": "628111111111" } ],
+            "messages": [
+              {
+                "from": "628111111111",
+                "id": "wamid.VOICE0001",
+                "timestamp": "1716480000",
+                "type": "audio",
+                "audio": { "mime_type": "audio/ogg; codecs=opus", "sha256": "abc", "id": "MEDIA_ID", "voice": true }
+              }
+            ]
+          },
+          "field": "messages"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+---
+/**
+ * Who the class is for, and what it does not do, side by side. The limits
+ * sit before the last price on purpose: a digital class with no refund owes
+ * the buyer its limits before payment, not after.
+ */
+interface Props {
+  audience: string[];
+  limits: string[];
+}
+
+const { audience, limits } = Astro.props;
+---
+
+<section class="g-section" aria-labelledby="fit-title">
+  <div class="shell">
+    <h2 id="fit-title" class="g-h2 max-w-[18ch]">Cocok atau tidak, kamu tahu sebelum bayar.</h2>
+    <div class="mt-10 grid border-t border-body md:grid-cols-2">
+      <div class="border-b border-line py-7 md:border-b-0 md:border-r md:pr-8">
+        <h3 class="g-h3">Cocok untuk</h3>
+        <ul class="mt-5 space-y-3">
+          {audience.map((item) => <li class="g-node leading-relaxed">{item}</li>)}
+        </ul>
+      </div>
+      <div class="py-7 md:pl-8">
+        <h3 class="g-h3 text-muted">Perlu kamu tahu</h3>
+        <ul class="mt-5 space-y-3 text-muted">
+          {limits.map((item) => <li class="leading-relaxed">{item}</li>)}
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>

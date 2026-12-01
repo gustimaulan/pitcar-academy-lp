@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\CheckoutController;
 use App\Http\Controllers\Api\DiscussionController;
 use App\Http\Controllers\Api\DokuNotificationController;
+use App\Http\Controllers\Api\KirimdevWebhookController;
 use App\Http\Controllers\Api\LeadController;
 use App\Http\Controllers\Api\LearnAiController;
 use App\Http\Controllers\Api\LearnController;
@@ -26,6 +27,12 @@ Route::post('/checkout', [CheckoutController::class, 'store'])
     ->middleware('throttle:10,1')
     ->name('api.checkout.store');
 
+// Own counter (third argument): without it every plain throttle shares one per-IP count,
+// and a buyer polling their order status would run out of voucher checks.
+Route::post('/checkout/voucher', [CheckoutController::class, 'voucher'])
+    ->middleware('throttle:20,1,voucher')
+    ->name('api.checkout.voucher');
+
 Route::get('/checkout/courses/{slug}', [CheckoutController::class, 'course'])
     ->middleware('throttle:60,1')
     ->name('api.checkout.course');
@@ -37,6 +44,11 @@ Route::get('/checkout/orders/{number}', [CheckoutController::class, 'show'])
 // Called by DOKU's servers, not by browsers. The signature is the gate.
 Route::post('/payments/doku/notification', DokuNotificationController::class)
     ->name('api.doku.notification');
+
+// Called by kirimdev's servers: inbound WhatsApp messages for the AI auto-reply. The HMAC signature is the gate.
+Route::post('/webhooks/kirimdev', KirimdevWebhookController::class)
+    ->middleware('throttle:600,1')
+    ->name('api.kirimdev.webhook');
 
 Route::post('/checkout/orders/{number}/access', [CheckoutController::class, 'access'])
     ->middleware('throttle:20,1')
@@ -74,6 +86,11 @@ Route::prefix('learn')->group(function () {
         Route::get('/courses/{slug}/ai', [LearnAiController::class, 'show']);
         Route::post('/courses/{slug}/ai', [LearnAiController::class, 'ask'])->middleware('throttle:10,1');
         Route::post('/courses/{slug}/ai/new', [LearnAiController::class, 'reset'])->middleware('throttle:10,1');
+        Route::get('/courses/{slug}/ai/conversations', [LearnAiController::class, 'conversations']);
+        Route::post('/courses/{slug}/ai/conversations', [LearnAiController::class, 'store'])->middleware('throttle:20,1');
+        Route::get('/courses/{slug}/ai/conversations/{conversation}', [LearnAiController::class, 'conversation'])->whereNumber('conversation');
+        Route::patch('/courses/{slug}/ai/conversations/{conversation}', [LearnAiController::class, 'rename'])->whereNumber('conversation')->middleware('throttle:30,1');
+        Route::delete('/courses/{slug}/ai/conversations/{conversation}', [LearnAiController::class, 'destroy'])->whereNumber('conversation')->middleware('throttle:30,1');
     });
 });
 

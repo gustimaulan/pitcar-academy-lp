@@ -6,10 +6,13 @@ use App\Enums\UserRole;
 use App\Filament\Resources\Discussions\DiscussionResource;
 use App\Filament\Resources\Orders\OrderResource;
 use App\Filament\Resources\StudentRequests\StudentRequestResource;
+use App\Filament\Resources\WaConversations\WaConversationResource;
 use App\Models\DiscussionPost;
 use App\Models\Order;
 use App\Models\StudentRequest;
 use App\Models\User;
+use App\Models\WaConversation;
+use App\Services\WhatsAppAi\Handoff;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Throwable;
@@ -71,6 +74,17 @@ class TeamAlerts
             ->icon('heroicon-o-flag')
             ->iconColor('danger')
             ->actions([$this->open('Periksa', DiscussionResource::getUrl('view', ['record' => $thread], panel: 'admin'))]));
+    }
+
+    /** The WhatsApp AI gave a chat to the team: someone has to answer it. */
+    public function whatsappHandoff(WaConversation $conversation): void
+    {
+        $this->send(fn () => Notification::make()
+            ->title('WhatsApp butuh CS')
+            ->body($conversation->displayName().' ('.(Handoff::REASON_LABELS[$conversation->handoff_reason] ?? 'perlu bantuan').')'.($conversation->handoff_summary ? ': '.str($conversation->handoff_summary)->limit(160) : ''))
+            ->icon('heroicon-o-chat-bubble-left-ellipsis')
+            ->iconColor('danger')
+            ->actions([$this->open('Buka percakapan', WaConversationResource::getUrl('view', ['record' => $conversation], panel: 'admin'))]));
     }
 
     /** @param callable(): Notification $make */

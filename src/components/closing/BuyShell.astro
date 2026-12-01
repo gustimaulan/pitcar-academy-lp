@@ -1,0 +1,81 @@
+---
+/**
+ * Frame for the ad landing pages that sell one online class and do nothing
+ * else: no site header or footer, a brand line, the page's sections, and a
+ * buy bar pinned to the bottom of a phone once the hero button has scrolled
+ * away. The script carries ad attribution and a voucher code into every
+ * checkout link and reports the same funnel events as the full sales page.
+ */
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import ThemeToggle from '../ThemeToggle.astro';
+import '../../styles/garage.css';
+
+interface Props {
+  title: string;
+  description: string;
+  image: string;
+  imageAlt: string;
+  /** Course slug in the LMS, also the checkout's `kelas` value. */
+  slug: string;
+  course: { price: number; strikePriceDisplay: string; priceDisplay: string; name: string };
+  checkoutUrl: string;
+  /** Product id the ad pixels already know this class by. */
+  trackingId: string;
+  /** Mirrors the full sales page, so both pages feed the same ad optimisation event. */
+  intent: 'begin_checkout' | 'add_to_cart';
+  /** Prefix for data-source-cta values, e.g. "lp_ac". */
+  source: string;
+}
+
+const { title, description, image, imageAlt, slug, course, checkoutUrl, trackingId, intent, source } = Astro.props;
+const apiBase = (import.meta.env.PUBLIC_API_BASE_URL ?? import.meta.env.PUBLIC_LEAD_API_BASE_URL ?? '').trim().replace(/\/$/, '');
+---
+
+<BaseLayout
+  livePrice={{ slug, course }}
+  title={title}
+  description={description}
+  image={image}
+  imageAlt={imageAlt}
+  world="garage"
+  defaultTheme="light"
+  bare
+  ownThemeToggle
+  noindex
+  floatingCta={{ href: checkoutUrl, label: `Beli kelas, ${course.priceDisplay}`, sourceCta: `${source}_floating`, icon: false, checkout: true }}
+>
+  <div
+    class="cl-page"
+    data-closing
+    data-slug={slug}
+    data-api={apiBase}
+    data-item-id={trackingId}
+    data-item-name={course.name}
+    data-price={course.price}
+    data-intent={intent}
+  >
+    <div class="shell pt-6 sm:pt-8">
+      <div class="flex items-center justify-between gap-4 border-b border-line pb-3 font-display text-xl font-bold uppercase">
+        <span>Pitcar <span class="text-accent">Academy</span></span>
+        <span class="flex items-center gap-3">
+          <span class="g-label text-muted">Kelas online</span>
+          <ThemeToggle />
+        </span>
+      </div>
+    </div>
+
+    <slot />
+
+    <div class="cl-sticky" data-cl-sticky inert aria-hidden="true">
+      <p class="min-w-0 leading-none">
+        <span class="g-num block text-[1.75rem]">{course.priceDisplay}</span>
+        <span class="mt-1 block text-xs text-muted">Harga normal <s>{course.strikePriceDisplay}</s></span>
+      </p>
+      <a href={checkoutUrl} data-checkout data-source-cta={`${source}_sticky`} class="btn btn-primary shrink-0">Beli kelas</a>
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  import '../../scripts/closingPage';
+</script>

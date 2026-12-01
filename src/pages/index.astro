@@ -9,7 +9,6 @@ import { faqs, packages } from '../content.config';
 const site = Astro.site ?? new URL('https://academy.pitcar.co.id');
 const pageUrl = new URL('/', site).href;
 const programsUrl = new URL('#program', pageUrl).href;
-const consultationUrl = new URL('#konsultasi', pageUrl).href;
 const organizationId = new URL('/#organization', site).href;
 const structuredData = [
   {
@@ -22,17 +21,12 @@ const structuredData = [
       position: index + 1,
       item: {
         '@type': 'Course',
-        name: `${pkg.level} — ${pkg.name}`,
+        name: `${pkg.level}: ${pkg.name}`,
         description: pkg.description,
         url: programsUrl,
         provider: { '@id': organizationId },
-        offers: {
-          '@type': 'Offer',
-          price: pkg.price,
-          priceCurrency: 'IDR',
-          availability: 'https://schema.org/LimitedAvailability',
-          url: consultationUrl,
-        },
+        // No Offer: the fee depends on level, format and duration and is set at consultation.
+        hasCourseInstance: { '@type': 'CourseInstance', courseMode: 'Onsite' },
       },
     })),
   },
@@ -50,7 +44,7 @@ const structuredData = [
 
 <BaseLayout
   title="Kursus Mekanik dengan Praktik Bengkel Nyata | Pitcar Academy"
-  description="Pelatihan mekanik dengan praktik intensif dan 2 bulan OJT di ekosistem bengkel PITCAR. Konsultasikan program yang cocok untukmu."
+  description="Training mekanik mobil privat dan semi privat di bengkel PITCAR, level Basic, Advanced, dan Professional. Jadwal bisa dibicarakan. Konsultasikan level yang cocok untukmu."
   canonical="/"
   world="garage"
   header={{

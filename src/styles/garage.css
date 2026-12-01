@@ -885,3 +885,42 @@ html.garage summary {
 html.garage summary::-webkit-details-marker {
   display: none;
 }
+
+/* ---- ad landing pages (src/components/closing) ---- */
+
+/* One line of the offer nota: what you get on the left, its cost note on the right. */
+.cl-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding-block: 1rem;
+  border-bottom: 1px solid rgb(var(--line));
+}
+
+/* Phone buy bar. Flat like the rest of the page: a hairline, no shadow. */
+.cl-sticky {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  background-color: rgb(var(--ground));
+  border-top: 1px solid rgb(var(--line));
+  transform: translateY(110%);
+  transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cl-sticky[data-shown] { transform: none; }
+
+/* Room under the last section so the bar never covers the closing button. */
+.cl-page { padding-bottom: 5.5rem; }
+
+@media (min-width: 640px) {
+  .cl-sticky { display: none; }
+  .cl-page { padding-bottom: 0; }
+}

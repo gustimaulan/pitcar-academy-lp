@@ -133,6 +133,48 @@ class Claude
     }
 
     /**
+     * One answer as structured data: Claude must call $tool, and the arguments
+     * it fills in are the answer. Nothing is parsed out of prose. Returns the
+     * tool input, or null when Claude declined or did not call the tool.
+     *
+     * @param  list<array<string, mixed>>  $system
+     * @param  list<array<string, mixed>>  $messages
+     * @param  array<string, mixed>  $tool  name, description, inputSchema
+     * @return array{input: ?array<string, mixed>, reply: Reply}
+     */
+    public function decide(array $system, array $messages, array $tool, ?string $model = null, int $maxTokens = 1500): array
+    {
+        $message = $this->client()->beta->messages->create(
+            model: $model ?: $this->model(),
+            maxTokens: $maxTokens,
+            system: $system,
+            messages: $messages,
+            tools: [$tool],
+            toolChoice: ['type' => 'tool', 'name' => $tool['name']],
+            fallbacks: 'default',
+            betas: self::BETAS,
+        );
+
+        $reply = new Reply;
+        $reply->stopReason = $message->stopReason;
+        $reply->inputTokens = (int) $message->usage->inputTokens;
+        $reply->outputTokens = $message->usage->outputTokens;
+        $reply->cacheReadTokens = (int) $message->usage->cacheReadInputTokens;
+        $reply->cacheWriteTokens = (int) $message->usage->cacheCreationInputTokens;
+
+        $input = null;
+
+        foreach ($message->content as $block) {
+            if ($block instanceof BetaToolUseBlock && $block->name === $tool['name']) {
+                $input = (array) $block->input;
+                break;
+            }
+        }
+
+        return ['input' => $input, 'reply' => $reply];
+    }
+
+    /**
      * An assistant block as it goes back in the tool loop, as a plain array
      * with the same content. Response objects mixed into a request message
      * stop the SDK from recognising it, and an empty tool input then goes
