@@ -150,9 +150,9 @@ class OnlineReport
      *
      * @return array<string, array{visitors: int, sales: int, revenue: int, revenue_doku: int, revenue_scalev: int, spend: float}>
      */
-    public function series(): array
+    public function series(?string $unit = null): array
     {
-        return $this->buckets($this->unit());
+        return $this->buckets(in_array($unit, ['day', 'week', 'month'], true) ? $unit : $this->unit());
     }
 
     /** A chart label for a series() key. */

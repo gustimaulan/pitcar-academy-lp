@@ -8,12 +8,15 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
-/** A bearer token made in the admin, owned by an active admin or manager. */
+/**
+ * A token made in the admin, owned by an active admin or manager: as a
+ * bearer header, or in the URL (/mcp/{token}) for clients that take only a URL.
+ */
 class AuthenticateMcpToken
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $token = McpToken::findPlain($request->bearerToken());
+        $token = McpToken::findPlain($request->bearerToken() ?? $request->route('token'));
         $user = $token?->user;
 
         if ($user === null || ! $user->is_active || ! $user->seesAllLeads()) {

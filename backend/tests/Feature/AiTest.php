@@ -318,6 +318,8 @@ class AiTest extends TestCase
             'courses' => [], 'sales_summary' => [], 'traffic' => ['from' => '2026-11-01', 'to' => '2026-11-20'],
             'orders' => ['status' => 'unpaid'], 'find_student' => ['query' => 'budi'], 'course_students' => ['course' => 'kelas-online-ac', 'filter' => 'not_started'],
             'discussions' => ['filter' => 'recent'], 'student_feedback' => ['kind' => 'reviews'],
+            'traffic_trend' => [], 'funnel' => ['by' => 'source'], 'landing_pages' => [], 'visitor_insights' => [],
+            'vouchers' => [], 'follow_ups' => [], 'leads' => [],
         ];
 
         foreach ($tools->definitions() as $def) {
@@ -337,7 +339,7 @@ class AiTest extends TestCase
         $this->postJson('/mcp', $rpc('tools/list'))->assertUnauthorized();
 
         $list = $this->postJson('/mcp', $rpc('tools/list'), ['Authorization' => "Bearer {$token}"])->assertOk()->json('result.tools');
-        $this->assertCount(8, $list);
+        $this->assertCount(15, $list);
         $this->assertTrue(collect($list)->every(fn ($t) => $t['annotations']['readOnlyHint'] === true));
         $this->assertContains('sales_summary', array_column($list, 'name'));
 
@@ -345,8 +347,13 @@ class AiTest extends TestCase
         $this->assertStringContainsString('kelas-online-ac', $call->json('result.content.0.text'));
         $this->assertNotNull(McpToken::first()->last_used_at);
 
+        // The claude.ai connector form takes only a URL: the token can ride in the path.
+        $this->postJson("/mcp/{$token}", $rpc('tools/list'))->assertOk()->assertJsonCount(15, 'result.tools');
+        $this->postJson('/mcp/pa_mcp_wrong', $rpc('tools/list'))->assertUnauthorized();
+
         $admin->forceFill(['is_active' => false])->save();
         $this->postJson('/mcp', $rpc('tools/list'), ['Authorization' => "Bearer {$token}"])->assertUnauthorized();
+        $this->postJson("/mcp/{$token}", $rpc('tools/list'))->assertUnauthorized();
     }
 }
 
