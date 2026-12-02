@@ -11,7 +11,10 @@ use App\Models\LessonProgress;
 use App\Models\Order;
 use App\Models\Student;
 use App\Models\StudentRequest;
+use App\Services\Analytics\FunnelReport;
+use App\Services\Analytics\LeadReport;
 use App\Services\Analytics\OnlineReport;
+use App\Services\Analytics\PromoReport;
 use Carbon\CarbonImmutable;
 use InvalidArgumentException;
 
@@ -22,6 +25,8 @@ use InvalidArgumentException;
  */
 class BusinessTools
 {
+    private const FUNNEL_NOTE = 'Pengunjung dari pelacak halaman situs (mulai 20 November 2026, tanpa area /belajar). Pesanan = pesanan DOKU yang dibuat dalam rentang, apa pun statusnya; lunas = yang sudah dibayar. Sumber dan halaman pesanan diambil dari data yang dikirim checkout; pesanan sebelum 17 November 2026 tidak membawanya. Scalev tidak termasuk. Rasio dalam pecahan 0-1.';
+
     /** @return list<array{name: string, description: string, inputSchema: array<string, mixed>}> */
     public function definitions(): array
     {
@@ -36,6 +41,19 @@ class BusinessTools
             $this->def('courses', 'Daftar kelas online: harga, jumlah siswa aktif, jumlah video, nilai rata-rata dari siswa.', []),
             $this->def('sales_summary', 'Ringkasan penjualan dan iklan dalam rentang tanggal: pengunjung, penjualan (DOKU lunas + Scalev selesai), omzet, biaya iklan Meta, biaya per penjualan, ROAS, konversi. Juga rincian penjualan DOKU per kelas.', $range),
             $this->def('traffic', 'Asal pengunjung (sumber), halaman paling banyak dibuka, dan kinerja kampanye iklan Meta dalam rentang tanggal.', $range),
+            $this->def('traffic_trend', 'Tren per hari, minggu, atau bulan: pengunjung, penjualan, omzet (DOKU dan Scalev terpisah), biaya iklan Meta, konversi, ROAS. Untuk melihat naik-turun dan kapan berubah.', $range + [
+                'by' => ['type' => 'string', 'enum' => ['day', 'week', 'month'], 'description' => 'Kosong: otomatis dari panjang rentang.'],
+            ]),
+            $this->def('funnel', 'Corong pembelian: pengunjung -> membuka checkout -> membuat pesanan -> lunas, dengan persentase tiap tahap. Bisa dipecah per sumber (Meta, Google, WA, ...) atau per device (HP/komputer) untuk melihat di tahap mana orang berhenti.', $range + [
+                'by' => ['type' => 'string', 'enum' => ['none', 'source', 'device'], 'description' => 'Bawaan none.'],
+            ]),
+            $this->def('landing_pages', 'Kinerja tiap halaman masuk (halaman pertama yang dibuka pengunjung, termasuk landing page iklan): pengunjung, lama di halaman, yang langsung pergi < 10 detik, yang lanjut ke halaman lain, yang sampai checkout, pesanan, lunas, omzet, konversi.', $range + [
+                'limit' => ['type' => 'integer', 'description' => 'Jumlah halaman, 1-50. Bawaan 15.'],
+            ]),
+            $this->def('visitor_insights', 'Profil pengunjung: HP vs komputer, yang kembali di hari lain, lama di situs, jam (WIB) dan hari ramai, situs perujuk, dan tiap utm_campaign dengan pengunjung, checkout, pesanan, dan omzet yang dibawanya.', $range),
+            $this->def('vouchers', 'Semua voucher: nilai, syarat, aktif atau tidak, kuota dan sisa, serta dalam rentang tanggal: pesanan dibuat, lunas, total diskon, omzet. Juga porsi penjualan yang memakai voucher.', $range),
+            $this->def('follow_ups', 'Hasil follow-up pesanan belum bayar (otomatis 1 jam, 1 hari, kirim massal; email dan WhatsApp): pesan terkirim/gagal, pesanan yang dijangkau, yang akhirnya bayar, omzet kembali, median jam sampai bayar. Juga status tombol follow-up saat ini.', $range),
+            $this->def('leads', 'Lead pelatihan offline (form konsultasi): jumlah, terkonversi, skor rata-rata, rincian per status, kualifikasi, program, sumber, utm_campaign, halaman, CTA, domisili, konsultan, dan daftar lead terbaru.', $range + ['limit' => $limit]),
             $this->def('orders', 'Pesanan DOKU terbaru. status "paid" untuk yang lunas, "unpaid" untuk yang belum bayar (calon follow-up).', [
                 'status' => ['type' => 'string', 'enum' => ['paid', 'unpaid'], 'description' => 'paid atau unpaid.'],
                 'days' => ['type' => 'integer', 'description' => 'Berapa hari ke belakang, 1-90. Bawaan 7.'],
@@ -70,6 +88,13 @@ class BusinessTools
             'courses' => $this->courses(),
             'sales_summary' => $this->salesSummary($input),
             'traffic' => $this->traffic($input),
+            'traffic_trend' => $this->trafficTrend($input),
+            'funnel' => ['range' => $this->rangeLabel($r = $this->report($input)), 'rows' => FunnelReport::for($r)->funnel($input['by'] ?? 'none'), 'note' => self::FUNNEL_NOTE],
+            'landing_pages' => ['range' => $this->rangeLabel($r = $this->report($input)), 'pages' => FunnelReport::for($r)->landingPages($this->clamp($input['limit'] ?? 15, 1, 50)), 'note' => self::FUNNEL_NOTE],
+            'visitor_insights' => ['range' => $this->rangeLabel($r = $this->report($input)), ...FunnelReport::for($r)->visitors(), 'note' => self::FUNNEL_NOTE],
+            'vouchers' => ['range' => $this->rangeLabel($r = $this->report($input)), ...PromoReport::for($r)->vouchers()],
+            'follow_ups' => ['range' => $this->rangeLabel($r = $this->report($input)), ...PromoReport::for($r)->followUps()],
+            'leads' => ['range' => $this->rangeLabel($r = $this->report($input)), ...LeadReport::for($r)->summary($this->limit($input))],
             'orders' => $this->orders($input),
             'find_student' => $this->findStudent($input),
             'course_students' => $this->courseStudents($input),
@@ -121,6 +146,25 @@ class BusinessTools
             'sources' => $report->sources(),
             'pages' => $report->pages(10),
             'campaigns' => $report->campaigns(),
+        ];
+    }
+
+    private function trafficTrend(array $in): array
+    {
+        $report = $this->report($in);
+        $unit = in_array($in['by'] ?? null, ['day', 'week', 'month'], true) ? $in['by'] : $report->unit();
+
+        return [
+            'range' => $this->rangeLabel($report),
+            'by' => $unit,
+            'periods' => collect($report->series($unit))->map(fn (array $b, string $start) => [
+                'start' => $start,
+                ...$b,
+                'conversion' => $b['visitors'] ? round($b['sales'] / $b['visitors'], 4) : null,
+                'roas' => $b['spend'] > 0 ? round($b['revenue'] / $b['spend'], 2) : null,
+                'cost_per_sale' => $b['sales'] && $b['spend'] > 0 ? (int) round($b['spend'] / $b['sales']) : null,
+            ])->values()->all(),
+            'note' => 'Pengunjung dihitung sekali per periode. Penjualan = DOKU lunas + Scalev selesai. Data pengunjung mulai tercatat 20 November 2026.',
         ];
     }
 
