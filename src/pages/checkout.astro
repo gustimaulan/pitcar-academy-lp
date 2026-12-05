@@ -1,9 +1,10 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ThemeToggle from '../components/ThemeToggle.astro';
+import ClassmateCount from '../components/ClassmateCount.astro';
 import '../styles/garage.css';
 import { acCourse, contact, inspectionCourse, onlineCourses } from '../content.config';
-import { livePriceAttrs } from '../lib/livePrices';
+import { livePriceAttrs, rupiah } from '../lib/livePrices';
 
 // The add-on card shows the add-on's poster, cropped to its title block.
 const coverFocus: Record<string, string> = { 'kelas-online-ac': '50% 22%', 'kelas-online-inspeksi': '50% 0%' };
@@ -26,6 +27,7 @@ const courses = [
     price: acCourse.priceDisplay,
     strike: acCourse.strikePriceDisplay,
     includes: acCourse.features.map((f) => f.title),
+    students: acCourse.students,
   },
   {
     slug: 'kelas-online-inspeksi',
@@ -36,8 +38,11 @@ const courses = [
     price: inspectionCourse.priceDisplay,
     strike: inspectionCourse.strikePriceDisplay,
     includes: inspectionCourse.includes.map((i) => i.title),
+    students: inspectionCourse.students,
   },
 ];
+const digits = (text: string) => Number(text.replace(/\D/g, '')) || 0;
+const savingOf = (course: (typeof courses)[number]) => Math.max(0, digits(course.strike) - course.amount);
 
 const apiBase = (import.meta.env.PUBLIC_API_BASE_URL ?? import.meta.env.PUBLIC_LEAD_API_BASE_URL ?? '')
   .trim()
@@ -80,25 +85,42 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
         </ul>
       </section>
 
-      <div data-view="checkout" class="grid gap-10 lg:grid-cols-12 lg:gap-16" hidden>
-        <aside class="min-w-0 lg:col-span-5" aria-label="Ringkasan pesanan">
+      <!-- One narrow column at every width: what you buy, then the form, so a phone reaches the first field quickly. -->
+      <div data-view="checkout" class="mx-auto flex max-w-xl flex-col gap-8" hidden>
+        <aside class="min-w-0" aria-label="Ringkasan pesanan">
           {courses.map((course) => (
-            <div data-course={course.slug} data-title={course.name} data-tracking-id={course.trackingId} data-amount={course.amount} data-strike-amount={Number(course.strike.replace(/\D/g, '')) || ''} hidden>
-              <h1 class="g-h2 !text-[clamp(2rem,4vw,3rem)]">{course.name}</h1>
-              <div class="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span class="g-num text-5xl" data-price>{course.price}</span>
-                <span class="text-lg text-muted line-through" data-strike>{course.strike}</span>
+            <div data-course={course.slug} data-title={course.name} data-tracking-id={course.trackingId} data-amount={course.amount} data-strike-amount={digits(course.strike) || ''} hidden>
+              <p class="g-label text-muted">Pesananmu</p>
+              <h1 class="g-h3 mt-2 !text-[clamp(1.5rem,6vw,2rem)]">{course.name}</h1>
+              <div class="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-2">
+                <span class="g-num text-4xl" data-price>{course.price}</span>
+                <span class="text-muted line-through" data-strike>{course.strike}</span>
+                <span class="co-stamp" data-saving hidden={savingOf(course) <= 0}>Hemat {rupiah(savingOf(course))}</span>
               </div>
-              <p class="mt-2 text-sm text-muted">Sekali bayar, akses selamanya.</p>
-              <ul class="mt-6 border-t border-line text-[0.9375rem]">
-                {course.includes.map((item) => <li class="border-b border-line py-3">{item}</li>)}
+
+              <h2 class="g-label mt-8">Yang kamu dapat</h2>
+              <ul class="mt-3 grid gap-x-6 gap-y-2 border-t border-body pt-4 text-[0.9375rem] sm:grid-cols-2">
+                {course.includes.map((item) => (
+                  <li class="co-check-item">
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg>
+                    <span>{item}</span>
+                  </li>
+                ))}
               </ul>
-              <p class="mt-5 text-sm"><a href={course.href} data-back-to-class>Lihat lagi isi kelasnya</a></p>
+
+              <h2 class="g-label mt-8">Pembayaran &amp; akses</h2>
+              <ul class="mt-3 flex flex-wrap gap-x-5 gap-y-2 border-y border-line border-t-body py-3 text-sm">
+                <li class="co-trust"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="9" width="12" height="8" /><path d="M7 9V6.5a3 3 0 0 1 6 0V9" /></svg>Pembayaran aman via DOKU</li>
+                <li class="co-trust"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2L5 11h4.5L8.5 18 15 9h-4.5z" /></svg>Akses langsung setelah bayar</li>
+                <li class="co-trust"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg>Sekali bayar, akses selamanya</li>
+              </ul>
+              <ClassmateCount slug={course.slug} count={course.students} class="mt-3" />
+              <p class="mt-3 text-sm"><a href={course.href} data-back-to-class>Lihat lagi isi kelasnya</a></p>
             </div>
           ))}
         </aside>
 
-        <div class="min-w-0 lg:col-span-7">
+        <div class="min-w-0">
           <ol class="flex flex-wrap gap-x-8 gap-y-2 border-b border-line pb-4 font-display text-lg font-semibold uppercase" aria-label="Langkah checkout">
             <li data-step-label="1" aria-current="step" class="text-muted aria-[current]:text-body">1. Data kamu</li>
             <li data-step-label="2" class="text-muted aria-[current]:text-body">2. Pembayaran</li>
@@ -197,6 +219,13 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
             <div>
               <button type="submit" class="btn btn-primary w-full sm:w-auto" data-submit>Lanjut ke pembayaran</button>
             </div>
+            <div class="co-promise">
+              <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4l13 5v9c0 8.5-5.5 15-13 18C12.5 33 7 26.5 7 18V9z" /><path d="M13.5 20l4.5 4.5 8.5-9" /></svg>
+              <div class="min-w-0">
+                <p class="font-semibold">Jaminan akses</p>
+                <p class="mt-1 text-sm leading-relaxed text-muted">Kelas terbuka otomatis begitu pembayaran diterima. Ada kendala? Admin kami bantu lewat WhatsApp.</p>
+              </div>
+            </div>
             <p class="text-sm text-muted">Pembayaran diproses oleh DOKU. Bisa lewat QRIS, e-wallet, virtual account, atau paylater.</p>
           </form>
 
@@ -268,6 +297,7 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
       </div>
     </div>
 
+    <!-- Order bump: the tick takes the full row, the offer sits under it with the cover as a thumbnail. -->
     <template id="co-upsell">
       <label class="co-upsell">
         <span class="co-bump-tag">Hanya di halaman ini</span>
@@ -275,22 +305,21 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
           <svg class="co-bump-arrow" viewBox="0 0 40 28" aria-hidden="true"><path d="M0 9h22V0l18 14-18 14v-9H0z" fill="currentColor" /></svg>
           <input type="checkbox" class="co-check" />
           <span class="co-bump-cta">
-            <span class="co-bump-off">Ya! Centang untuk ambil juga</span>
-            <span class="co-bump-on">Mantap, sudah masuk pesananmu</span>
+            <span class="co-bump-off">Ya, tambahkan ke pesanan</span>
+            <span class="co-bump-on">Sudah ditambahkan</span>
           </span>
         </span>
-        <span class="co-bump-body">
-          <span class="co-bump-title" data-u-title></span>
-          <span class="text-[0.9375rem]" data-u-headline></span>
-          <span class="text-[0.9375rem]">Khusus di halaman ini saja, kelas ini bisa kamu dapatkan dengan <strong>harga termurah</strong>.</span>
-          <span class="co-bump-offer">
-            <strong>Cukup tambah</strong>
-            <strong class="co-bump-price" data-u-price></strong>
-            <s class="text-muted" data-u-normal></s>
-            <span>untuk akses materinya selamanya.</span>
+        <span class="co-bump-row">
+          <span class="co-bump-body">
+            <span class="co-bump-title" data-u-title></span>
+            <span class="co-bump-offer">
+              <strong class="co-bump-price" data-u-price></strong>
+              <s class="text-muted" data-u-normal></s>
+            </span>
+            <span class="co-bump-headline" data-u-headline></span>
           </span>
-          <span class="co-bump-warn" data-u-saving></span>
         </span>
+        <span class="co-bump-warn" data-u-saving></span>
       </label>
     </template>
 
@@ -301,6 +330,15 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
       </div>
       <iframe data-pay-frame title="Halaman pembayaran DOKU" allow="clipboard-write"></iframe>
     </dialog>
+
+    <!-- Phones: the total stays in view until the real button is on screen. It only leads to the form, never submits. -->
+    <div class="co-bar" data-price-bar hidden>
+      <div class="min-w-0">
+        <p class="text-xs text-muted">Total bayar</p>
+        <p class="g-num text-2xl" data-price-bar-total></p>
+      </div>
+      <button type="button" class="btn btn-primary shrink-0" data-price-bar-go>Isi data &amp; bayar</button>
+    </div>
   </main>
 </BaseLayout>
 
@@ -389,9 +427,9 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
   }
   /* Order bump: loud on purpose, a coupon clipped into the form. */
   .co-bump-legend {
-    margin-bottom: 1.375rem;
+    margin-bottom: 1rem;
     font-family: 'Barlow Condensed', ui-sans-serif, system-ui, sans-serif;
-    font-size: 1.375rem;
+    font-size: 1.125rem;
     font-weight: 700;
     line-height: 1.15;
     text-transform: uppercase;
@@ -402,8 +440,8 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 1rem;
-    padding: 1.5rem 1rem 1.25rem;
+    gap: 0.75rem;
+    padding: 1.25rem 0.875rem 0.875rem;
     border: 3px dashed #cc0000;
     background: rgb(var(--bump-paper));
     cursor: pointer;
@@ -436,8 +474,8 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    min-height: 3.75rem;
-    padding: 0.625rem 0.875rem;
+    min-height: 3rem;
+    padding: 0.5rem 0.75rem;
     color: #0a0a0a;
     background: #f5d24b;
   }
@@ -446,17 +484,18 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
   }
   .co-bump-arrow {
     flex: none;
-    width: 2.25rem;
+    width: 1.75rem;
     height: auto;
     color: #cc0000;
-    /* Four nudges (3.6s) to catch the eye, then still: no endless loop. */
-    animation: co-bump-nudge 0.9s ease-in-out 4;
+    /* Blinks until the box is ticked (it is hidden then). Endless by request; WCAG 2.2.2
+       asks for a way to stop anything that blinks past 5s. Reduced motion keeps it still. */
+    animation: co-bump-blink 0.9s steps(1, end) infinite;
   }
   .co-upsell:has(:checked) .co-bump-arrow {
     display: none;
   }
-  @keyframes co-bump-nudge {
-    50% { transform: translateX(6px); }
+  @keyframes co-bump-blink {
+    50% { opacity: 0; }
   }
   @media (prefers-reduced-motion: reduce) {
     .co-bump-arrow { animation: none; }
@@ -481,7 +520,7 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
     outline: none;
   }
   .co-bump-cta {
-    font-size: 1.0625rem;
+    font-size: 1rem;
     font-weight: 700;
     line-height: 1.3;
   }
@@ -492,21 +531,38 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
   .co-upsell:has(:checked) .co-bump-on {
     display: inline;
   }
+  /* The script puts the cover in front of .co-bump-body, so it lands left as a thumbnail. */
+  .co-bump-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
   .co-bump-cover {
     display: block;
-    width: 100%;
-    height: auto;
-    aspect-ratio: 16 / 10;
+    flex: none;
+    width: 4.5rem;
+    height: 4.5rem;
     object-fit: cover;
   }
   .co-bump-body {
     display: flex;
+    min-width: 0;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.25rem;
+  }
+  .co-bump-headline {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 0.875rem;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .co-bump-headline:empty {
+    display: none;
   }
   .co-bump-title {
     font-family: 'Barlow Condensed', ui-sans-serif, system-ui, sans-serif;
-    font-size: 1.5rem;
+    font-size: 1.25rem;
     font-weight: 700;
     line-height: 1.1;
     text-transform: uppercase;
@@ -515,25 +571,97 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    column-gap: 0.4em;
+    column-gap: 0.5em;
     font-size: 1.0625rem;
   }
   .co-bump-price {
     font-family: 'Barlow Condensed', ui-sans-serif, system-ui, sans-serif;
-    font-size: 2rem;
+    font-size: 1.5rem;
     line-height: 1;
     color: rgb(var(--accent));
   }
   .co-bump-warn {
-    margin-top: 0.25rem;
-    padding-top: 0.625rem;
+    padding-top: 0.5rem;
     border-top: 1px dashed rgb(var(--accent) / 0.5);
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
+    line-height: 1.45;
     font-weight: 600;
     color: rgb(var(--accent));
   }
   .co-bump-warn:empty {
     display: none;
+  }
+  /* Course panel: saving stamp, what's included, payment and access. */
+  .co-stamp {
+    padding: 0.125rem 0.5rem;
+    font-family: 'Barlow Condensed', ui-sans-serif, system-ui, sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: #fff;
+    background: #cc0000;
+  }
+  .co-check-item,
+  .co-trust {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+  .co-check-item svg {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    fill: none;
+    stroke: rgb(var(--accent));
+    stroke-width: 2.25;
+    stroke-linecap: square;
+  }
+  .co-trust svg {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin-top: 0.1em;
+    fill: none;
+    stroke: rgb(var(--body));
+    stroke-width: 1.5;
+    stroke-linecap: square;
+  }
+  .co-promise {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 1rem;
+    border: 1px solid rgb(var(--line));
+  }
+  .co-promise svg {
+    flex: none;
+    width: 2.75rem;
+    height: 2.75rem;
+    fill: none;
+    stroke: rgb(var(--accent));
+    stroke-width: 2;
+    stroke-linecap: square;
+  }
+  /* Price bar: phones and tablets only, under the form's own button on wider screens. */
+  .co-bar {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem 1.25rem calc(0.75rem + env(safe-area-inset-bottom));
+    border-top: 2px solid #cc0000;
+    background: rgb(var(--ground));
+  }
+  @media (min-width: 1024px) {
+    .co-bar { display: none !important; }
+  }
+  /* Room under the last line, so the bar never covers it. */
+  [data-checkout-root]:has(.co-bar:not([hidden])) {
+    padding-bottom: 7rem;
   }
   /* Price receipt: the page's one tinted block (DESIGN.md › Tinted block). */
   .co-sum {
@@ -883,7 +1011,7 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
           className: 'co-bump-cover',
           src: cover.src,
           srcset: cover.srcset,
-          sizes: '(min-width: 1024px) 560px, 100vw',
+          sizes: '72px',
           alt: cover.alt,
           width: 640,
           height: 400,
@@ -917,6 +1045,10 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
         featured = data.featured_voucher ?? null;
         panel.querySelector<HTMLElement>('[data-price]')!.textContent = rupiah(course.price);
         panel.querySelector<HTMLElement>('[data-strike]')!.textContent = course.strike_price ? rupiah(course.strike_price) : '';
+        const saving = course.strike_price ? course.strike_price - course.price : 0;
+        const stamp = panel.querySelector<HTMLElement>('[data-saving]')!;
+        stamp.textContent = `Hemat ${rupiah(saving)}`;
+        stamp.hidden = saving <= 0;
         renderOffers();
       }
     } catch {
@@ -1454,5 +1586,49 @@ const helpHref = `https://wa.me/${contact.whatsappNumber}?text=${encodeURICompon
   } else if (known) {
     step(1);
     loadCourse(params.get('kelas')!).then(trackInitiate);
+  }
+
+  /**
+   * The price bar on phones: the total stays in view while the buyer reads, and goes
+   * away once the real button is on screen, a field has focus (the keyboard is up),
+   * or the payment step has taken over. Its button leads to the next empty field.
+   */
+  {
+    const bar = $('[data-price-bar]');
+    const view = $('[data-view="checkout"]');
+    const total = $('[data-total-value]');
+    const out = $('[data-price-bar-total]');
+    const narrow = matchMedia('(max-width: 1023px)');
+    let buttonInView = false;
+    let typing = false;
+
+    // Writes only on change: the observer below also sees the bar's own updates.
+    const sync = () => {
+      const amount = total.textContent || root.querySelector('[data-course]:not([hidden]) [data-price]')?.textContent || '';
+      if (out.textContent !== amount) out.textContent = amount;
+      const show = narrow.matches && !view.hidden && !form.hidden && !buttonInView && !typing;
+      if (bar.hidden === show) bar.hidden = !show;
+    };
+    new MutationObserver(sync).observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+    new IntersectionObserver(([entry]) => {
+      buttonInView = entry.isIntersecting;
+      sync();
+    }).observe(submit);
+    narrow.addEventListener('change', sync);
+    form.addEventListener('focusin', (event) => {
+      typing = event.target instanceof HTMLInputElement && event.target.type !== 'checkbox';
+      sync();
+    });
+    form.addEventListener('focusout', () => {
+      typing = false;
+      setTimeout(sync, 50);
+    });
+    $('[data-price-bar-go]').addEventListener('click', () => {
+      const empty = [...form.querySelectorAll<HTMLInputElement>('input[required]')].find((input) => !input.value.trim());
+      const target = empty ?? submit;
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target.focus({ preventScroll: true });
+    });
+    sync();
   }
 </script>
