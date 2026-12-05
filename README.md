@@ -96,8 +96,8 @@ Edit `src/content.config.ts` untuk mengubah konten bisnis tanpa menyentuh kompon
 - **Webhook Cekat AI**: secret `WA_WEBHOOK_URL`. Sekarang dipanggil dari
   backend Laravel setelah lead tersimpan, bukan dari browser — lihat
   `docs/deployment-backend.md`.
-- **Google Analytics**: `PUBLIC_GA_ID`, default `G-FNT01JRZN7` di kode.
-- **Google Tag Manager**: `PUBLIC_GTM_ID`, default `GTM-WRX9JBBT` di kode. GA4 tetap dimuat langsung; jangan konfigurasi properti GA4 yang sama di GTM.
+- **Google Analytics**: `PUBLIC_GA_ID`, default ada di `src/layouts/BaseLayout.astro`.
+- **Google Tag Manager**: `PUBLIC_GTM_ID`, default ada di `src/layouts/BaseLayout.astro`. GA4 tetap dimuat langsung; jangan konfigurasi properti GA4 yang sama di GTM.
 - **Paket Belajar**: Edit array `packages[]`
 - **Keunggulan**: Edit array `advantages[]`
 - **FAQ**: Edit array `faqs[]`

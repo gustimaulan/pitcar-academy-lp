@@ -61,11 +61,11 @@ PUBLIC_GA_ID=
 
 ## Analytics
 
-**Measurement ID produksi: `G-FNT01JRZN7`.** Ini properti GA4 yang sudah
-berjalan di `academy.pitcar.co.id` — diambil dari situs live, bukan dibuat
-baru. Mengganti ID memutus riwayat, bukan memindahkannya. Nilainya ada di
-`.env.example` karena ID GA memang tampil di source halaman; ia bukan rahasia,
-dan yang berisiko justru kehilangannya.
+**Measurement ID produksi** adalah default `PUBLIC_GA_ID` di
+`src/layouts/BaseLayout.astro`. Ini properti GA4 yang sudah berjalan di
+`academy.pitcar.co.id` — diambil dari situs live, bukan dibuat baru. Mengganti
+ID memutus riwayat, bukan memindahkannya. `.env.example` hanya berisi contoh
+`G-XXXXXXXXXX`; jangan salin placeholder itu ke secret produksi.
 
 **Event `whatsapp_click` dipertahankan.** Situs lama hanya melacak satu event
 kustom dengan nama itu. Kalau di GA4 sudah ada konversi atau laporan yang
