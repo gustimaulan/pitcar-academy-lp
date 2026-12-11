@@ -5,6 +5,13 @@
  * search; the site's menus link the 3D version at
  * /kelas-online-inspeksi/simulator/.
  */
+import { Image } from 'astro:assets';
+import sneakpeek1 from '../assets/kelas-inspeksi/sneakpeek-1.jpg';
+import sneakpeek2 from '../assets/kelas-inspeksi/sneakpeek-2.jpg';
+import sneakpeek3 from '../assets/kelas-inspeksi/sneakpeek-3.jpg';
+import sneakpeek4 from '../assets/kelas-inspeksi/sneakpeek-4.jpg';
+import sneakpeek5 from '../assets/kelas-inspeksi/sneakpeek-5.jpg';
+import sneakpeek6 from '../assets/kelas-inspeksi/sneakpeek-6.jpg';
 import BuyShell from '../components/closing/BuyShell.astro';
 import OfferReceipt from '../components/closing/OfferReceipt.astro';
 import BuySteps from '../components/closing/BuySteps.astro';
@@ -145,6 +152,25 @@ const limits = [...c.notFor, 'Produk digital langsung bisa diakses setelah bayar
     ctaLabel={ctaLabel}
     source={source}
   />
+
+  <section id="sneakpeek" class="g-section" aria-labelledby="sneakpeek-title">
+    <div class="shell">
+      <h2 id="sneakpeek-title" class="g-h2 max-w-[20ch]">Video produksi sendiri, bukan buatan AI.</h2>
+      <div class="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {[sneakpeek1, sneakpeek2, sneakpeek3, sneakpeek4, sneakpeek5, sneakpeek6].map((image, index) => (
+          <figure class:list={[index === 0 && 'g-photo']}>
+            <Image
+              src={image}
+              format="webp"
+              alt={`Capture materi kelas inspeksi mobil bekas ${index + 1}`}
+              class="h-auto w-full"
+              loading="lazy"
+            />
+          </figure>
+        ))}
+      </div>
+    </div>
+  </section>
 
   <section class="g-section" aria-labelledby="compare-title">
     <div class="shell grid gap-10 lg:grid-cols-12 lg:gap-16">
