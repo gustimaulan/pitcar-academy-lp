@@ -253,14 +253,15 @@ class ResponderTest extends CsBotTestCase
 
     // ---- DMs -------------------------------------------------------------
 
-    public function test_review_focus_3_a_dm_whose_window_closed_is_handed_off_and_not_sent(): void
+    public function test_review_focus_3_a_dm_whose_window_closed_is_never_sent_and_does_not_flood_cs(): void
     {
         $this->live();
 
         $inbound = $this->handle($this->dm('Buka jam berapa?', ['window_expires_at' => now()->subMinute()->toIso8601String()]));
 
-        $this->assertSame(Inbound::HANDED_OFF, $inbound->status);
-        $this->assertSame('jendela_tutup', $inbound->handoff->reason);
+        $this->assertSame(Inbound::SKIPPED, $inbound->status);
+        $this->assertSame('jendela_tutup', $inbound->skip_reason);
+        $this->assertNull($inbound->handoff);
         $this->assertSame([], $this->tebar->calls);
         $this->assertSame([], $this->claude->calls);
     }
