@@ -40,6 +40,9 @@ return [
         'dm' => [(int) env('CSBOT_DELAY_DM_MIN', 60), (int) env('CSBOT_DELAY_DM_MAX', 180)],
     ],
 
+    // A message older than this many days is left alone: a late answer in public looks odd. 0 = no limit.
+    'max_age_days' => (int) env('CSBOT_MAX_AGE_DAYS', 3),
+
     // Pages of 50 fetched per kind in one poll.
     'max_pages' => 5,
 

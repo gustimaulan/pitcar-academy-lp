@@ -88,6 +88,13 @@ class Responder
             return;
         }
 
+        // Stored while still fresh, or before the limit existed, and old by now.
+        if (Settings::tooOld($inbound->received_at)) {
+            $inbound->close(Inbound::SKIPPED, 'terlalu_lama');
+
+            return;
+        }
+
         $text = trim((string) $inbound->text);
         $history = [];
 
