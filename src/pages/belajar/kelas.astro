@@ -22,14 +22,35 @@ import ClassTalk from '../../components/learn/ClassTalk.astro';
       <div class="mt-6"><a href="/belajar/" class="btn btn-ghost">Kembali ke Kelas saya</a></div>
     </section>
 
-    <div class="grid gap-10 lg:grid-cols-12 lg:gap-14" data-view="ready" hidden>
-      <div class="min-w-0 lg:col-span-8">
-        <div class="relative aspect-video w-full bg-black" data-stage>
+    <!-- A block on a phone, so the video can stay pinned for the whole page; a grid on a wide screen. -->
+    <div class="lg:grid lg:grid-cols-12 lg:grid-rows-[auto_auto_1fr] lg:gap-x-14" data-view="ready" hidden>
+      <!-- Edge to edge on a phone, where every pixel of width is video. -->
+      <div class="learn-stage-slot -mx-5 sm:mx-0 lg:col-span-8 lg:col-start-1 lg:row-start-1" data-stage-slot>
+        <div class="learn-stage" data-stage>
+          <div class="learn-stage-bar">
+            <p class="min-w-0 truncate font-display text-lg font-semibold uppercase tracking-[0.03em]" data-stage-title></p>
+            <button type="button" class="learn-stage-close font-display text-lg font-semibold uppercase tracking-[0.03em]" aria-label="Tutup layar penuh" data-fullscreen-close>
+              <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg>
+              Tutup
+            </button>
+          </div>
           <div data-frame class="absolute inset-0 h-full w-full"></div>
           <p class="absolute inset-0 flex items-center justify-center p-6 text-center text-[#FAFAF9]" data-no-video hidden>Video pelajaran ini belum diunggah.</p>
         </div>
+      </div>
 
-        <div class="mt-5">
+      <div class="mt-4 min-w-0 lg:col-span-8 lg:col-start-1 lg:row-start-2">
+        <div class="flex min-h-12 items-center justify-between gap-4">
+          <p class="text-sm text-muted" data-lesson-count></p>
+          <button type="button" class="btn btn-ghost shrink-0 !px-4" data-fullscreen hidden>
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" /></svg>
+            Layar penuh
+          </button>
+        </div>
+        <h1 class="g-h2 mt-3 !text-[clamp(1.875rem,3.6vw,2.75rem)]" data-lesson-title tabindex="-1"></h1>
+        <p class="mt-4 max-w-prose leading-relaxed text-muted" data-lesson-summary></p>
+
+        <div class="mt-8">
           <div class="flex items-baseline justify-between gap-4 text-sm">
             <span class="text-muted">Sudah ditonton</span>
             <strong class="g-num text-3xl" data-lesson-percent></strong>
@@ -39,10 +60,6 @@ import ClassTalk from '../../components/learn/ClassTalk.astro';
           <button type="button" class="btn btn-ghost mt-4 w-full sm:w-auto" data-mark-done hidden>Tandai video ini selesai</button>
           <p class="learn-error mt-2" data-mark-error role="alert" hidden></p>
         </div>
-
-        <p class="mt-8 text-sm text-muted" data-lesson-count></p>
-        <h1 class="g-h2 mt-2 !text-[clamp(1.875rem,3.6vw,2.75rem)]" data-lesson-title tabindex="-1"></h1>
-        <p class="mt-4 max-w-prose leading-relaxed text-muted" data-lesson-summary></p>
 
         <section class="mt-9" data-lesson-files hidden>
           <h2 class="g-h3">Lampiran video ini</h2>
@@ -57,7 +74,7 @@ import ClassTalk from '../../components/learn/ClassTalk.astro';
         </div>
       </div>
 
-      <aside class="min-w-0 lg:col-span-4 lg:row-span-2" aria-label="Isi kelas">
+      <aside class="mt-12 min-w-0 lg:col-span-4 lg:col-start-9 lg:row-span-3 lg:row-start-1 lg:mt-0" aria-label="Isi kelas">
         <p class="text-sm text-muted" data-course-name></p>
         <div class="mt-2 flex items-baseline gap-3">
           <strong class="g-num text-6xl" data-course-percent></strong>
@@ -108,7 +125,7 @@ import ClassTalk from '../../components/learn/ClassTalk.astro';
       </aside>
 
       <!-- After the class list on a phone; under the video on a wide screen. -->
-      <div class="min-w-0 lg:col-span-8">
+      <div class="mt-12 min-w-0 lg:col-span-8 lg:col-start-1 lg:row-start-3 lg:mt-14">
         <ClassTalk />
       </div>
     </div>
@@ -140,6 +157,97 @@ import ClassTalk from '../../components/learn/ClassTalk.astro';
   .learn-lesson:hover strong,
   .learn-lesson[aria-current='true'] strong {
     color: rgb(var(--accent));
+  }
+  .learn-stage-slot {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    background: #000;
+  }
+  .learn-stage {
+    position: absolute;
+    inset: 0;
+    background: #000;
+  }
+  /* A phone held upright keeps the video on screen while the class list and
+     the discussion scroll under it. Typing gives the screen back to the form,
+     because the keyboard already takes half of it. */
+  @media (max-width: 639px) and (orientation: portrait) {
+    .learn-stage-slot {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .learn:has(:is(textarea, input:not([type='radio'], [type='checkbox'])):focus) .learn-stage-slot {
+      position: relative;
+    }
+  }
+  /* Full screen is ours, not the embed's: a phone browser often refuses the
+     player's own button (iPhone, Google Drive), so the stage itself grows. */
+  .learn-stage-bar {
+    display: none;
+  }
+  .learn-stage-slot:has([data-immersive]) {
+    z-index: 100;
+  }
+  .learn-stage[data-immersive] {
+    position: fixed;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100dvh;
+  }
+  .learn-stage[data-immersive] > .learn-stage-bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-left: 1rem;
+    color: #fafaf9;
+    background: #000;
+    border-bottom: 1px solid #333;
+  }
+  .learn-stage[data-immersive] > :is(iframe, [data-frame]) {
+    position: static;
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    height: auto;
+  }
+  .learn-stage-close {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    color: #fafaf9;
+    border-left: 1px solid #333;
+    cursor: pointer;
+    transition: background-color 200ms ease;
+  }
+  .learn-stage-close:hover {
+    background: #262626;
+  }
+  .learn-stage-close:active {
+    background: #333;
+    transform: translateY(1px);
+  }
+  .learn-stage-close:focus-visible {
+    outline: 3px solid #fafaf9;
+    outline-offset: -5px;
+  }
+  /* No real full screen on this browser: a phone held upright gets the video
+     turned on its side, and turning the phone turns it back. */
+  @media (orientation: portrait) {
+    .learn-stage[data-immersive='turned'] {
+      inset: 0 auto auto 100vw;
+      width: 100dvh;
+      height: 100vw;
+      transform: rotate(90deg);
+      transform-origin: top left;
+    }
   }
   /* PDF preview: a sheet over the page, flat like everything else in this world. */
   .learn-viewer {
@@ -303,7 +411,9 @@ import ClassTalk from '../../components/learn/ClassTalk.astro';
         title.textContent = lesson.title;
         const status = document.createElement('span');
         status.className = 'mt-1 block text-sm text-muted';
-        status.textContent = lesson.done ? 'Selesai' : lesson.percent > 0 ? `${lesson.percent}% ditonton` : 'Belum ditonton';
+        const state = lesson.done ? 'selesai' : lesson.percent > 0 ? `${lesson.percent}% ditonton` : 'belum ditonton';
+        // The open lesson is named in words; red alone does not reach every reader.
+        status.textContent = lesson === current ? `Sedang dibuka, ${state}` : state[0].toUpperCase() + state.slice(1);
         text.append(title, status);
         button.append(n, text);
         button.addEventListener('click', () => open(lesson, true));
@@ -396,20 +506,58 @@ import ClassTalk from '../../components/learn/ClassTalk.astro';
     return apiReady;
   }
 
+  const stage = $('[data-stage]');
+  const fullOpen = $<HTMLButtonElement>('[data-fullscreen]');
+  const fullClose = $<HTMLButtonElement>('[data-fullscreen-close]');
+
+  async function enterFull() {
+    if (stage.dataset.immersive) return;
+    let native = false;
+    try {
+      await stage.requestFullscreen();
+      native = true;
+      // Android turns the screen for us; elsewhere the viewer turns the phone.
+      (screen.orientation as any)?.lock?.('landscape')?.catch?.(() => {});
+    } catch {
+      // iPhone has no full screen for anything but a bare video element.
+    }
+    stage.dataset.immersive = native ? 'native' : 'turned';
+    document.documentElement.style.overflow = 'hidden';
+    fullClose.focus();
+  }
+
+  function exitFull() {
+    if (!stage.dataset.immersive) return;
+    delete stage.dataset.immersive;
+    document.documentElement.style.overflow = '';
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    fullOpen.focus({ preventScroll: true });
+  }
+
+  fullOpen.addEventListener('click', enterFull);
+  fullClose.addEventListener('click', exitFull);
+  document.addEventListener('fullscreenchange', () => {
+    // Left with the back gesture or Esc. The embed's own button may stack on top; that is not leaving.
+    if (!document.fullscreenElement && stage.dataset.immersive === 'native') exitFull();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') exitFull();
+  });
+
   async function mount(lesson: Lesson) {
     window.clearInterval(ticker);
     player?.destroy?.();
     player = null;
     watched = new Set();
     lastSent = -1;
-    const stage = $('[data-stage]');
-    const old = stage.querySelector('[data-frame], iframe');
+    const old = stage.querySelector(':scope > [data-frame], :scope > iframe');
     const frame = document.createElement('div');
     frame.dataset.frame = '';
     frame.className = 'absolute inset-0 h-full w-full';
     old?.replaceWith(frame);
     $('[data-no-video]').hidden = Boolean(lesson.video);
-    if (!lesson.video) return;
+    fullOpen.hidden = !lesson.video;
+    if (!lesson.video) return exitFull();
 
     if (lesson.provider === 'drive') {
       const drive = document.createElement('iframe');
@@ -461,6 +609,7 @@ import ClassTalk from '../../components/learn/ClassTalk.astro';
     const i = lessons.indexOf(lesson);
     $('[data-lesson-count]').textContent = `Video ${i + 1} dari ${lessons.length}`;
     $('[data-lesson-title]').textContent = lesson.title;
+    $('[data-stage-title]').textContent = lesson.title;
     $('[data-lesson-summary]').textContent = lesson.summary ?? '';
     $('[data-lesson-summary]').hidden = !lesson.summary;
     $<HTMLButtonElement>('[data-prev]').disabled = i === 0;
@@ -474,7 +623,9 @@ import ClassTalk from '../../components/learn/ClassTalk.astro';
     mount(lesson);
     if (byUser) {
       history.replaceState(null, '', `/belajar/kelas/?k=${encodeURIComponent(slug)}&v=${lesson.id}`);
-      $('[data-stage]').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      // A pinned video is already on screen; anywhere else the page goes back up to it.
+      const slot = $('[data-stage-slot]');
+      if (getComputedStyle(slot).position !== 'sticky') slot.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       $('[data-lesson-title]').focus({ preventScroll: true });
     }
   }
