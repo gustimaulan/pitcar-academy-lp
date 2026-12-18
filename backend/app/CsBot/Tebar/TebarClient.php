@@ -1,0 +1,33 @@
+<?php
+
+namespace App\CsBot\Tebar;
+
+/**
+ * What the bot needs from Tebar. One interface so the transport (MCP today)
+ * can change without touching the bot, and so tests run without the network.
+ * Every method throws TebarError when Tebar refuses or cannot be reached.
+ */
+interface TebarClient
+{
+    public function configured(): bool;
+
+    /** @return array{data: list<array<string, mixed>>, next_cursor: ?string} comments nobody answered yet, newest first */
+    public function unrepliedComments(?string $cursor = null): array;
+
+    /** @return array{data: list<array<string, mixed>>, next_cursor: ?string} DM conversations waiting for a reply, newest first */
+    public function openConversations(?string $cursor = null): array;
+
+    /** @return array{conversation: array<string, mixed>, messages: list<array<string, mixed>>} messages oldest first */
+    public function conversation(string $id): array;
+
+    public function replyToComment(string $commentId, string $text): void;
+
+    public function sendDm(string $conversationId, string $text): void;
+
+    /** $status: replied, ignored or unreplied. Changes Tebar's inbox only. */
+    public function setCommentStatus(string $commentId, string $status): void;
+
+    public function markConversationDone(string $conversationId): void;
+
+    public function hideComment(string $commentId): void;
+}

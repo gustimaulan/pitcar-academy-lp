@@ -1,0 +1,51 @@
+<?php
+
+/*
+ * Pitcar CS Bot: answers social media comments and DMs of every Pitcar branch
+ * through Tebar. Separate from the Pitcar Academy AI on purpose: its own key,
+ * its own models, its own tables (csbot_*), its own code (app/CsBot).
+ */
+return [
+    // Master switch. The panel (CS Bot Pitcar > Pengaturan) overrides it without a deploy.
+    'enabled' => (bool) env('CSBOT_ENABLED', false),
+
+    // The bot's own Anthropic key, so its cost is billed and capped apart from the Academy AI.
+    'anthropic' => [
+        'key' => env('CSBOT_ANTHROPIC_API_KEY'),
+        'base_url' => env('CSBOT_ANTHROPIC_BASE_URL'),
+    ],
+
+    'models' => [
+        'triage' => env('CSBOT_MODEL_TRIAGE') ?: 'claude-haiku-5-5',
+        'answer' => env('CSBOT_MODEL_ANSWER') ?: 'claude-haiku-5-5',
+        'technical' => env('CSBOT_MODEL_TECHNICAL') ?: 'claude-sonnet-5-5',
+    ],
+
+    // One key for "Semua workspace" with "Izinkan menulis", from the Tebar dashboard.
+    'tebar' => [
+        'api_key' => env('CSBOT_TEBAR_API_KEY'),
+        'mcp_url' => env('CSBOT_TEBAR_MCP_URL') ?: 'https://api.tebar.app/mcp',
+        'timeout' => (int) env('CSBOT_TEBAR_TIMEOUT', 30),
+    ],
+
+    // A reply goes out only when the model is at least this sure.
+    'min_confidence' => (float) env('CSBOT_MIN_CONFIDENCE', 0.7),
+
+    // Sent replies per social account per hour, so the account does not look like a spammer.
+    'max_replies_per_account_per_hour' => (int) env('CSBOT_MAX_REPLIES_PER_ACCOUNT_HOUR', 30),
+
+    // Seconds to wait before answering, picked at random between the two, so replies do not read as a bot.
+    'delay' => [
+        'comment' => [(int) env('CSBOT_DELAY_COMMENT_MIN', 120), (int) env('CSBOT_DELAY_COMMENT_MAX', 480)],
+        'dm' => [(int) env('CSBOT_DELAY_DM_MIN', 60), (int) env('CSBOT_DELAY_DM_MAX', 180)],
+    ],
+
+    // Pages of 50 fetched per kind in one poll.
+    'max_pages' => 5,
+
+    // What the customer reads when a message is handed to the branch's CS.
+    'templates' => [
+        'comment' => 'Mincar bantu cek dulu ya kak, nanti admin cabang hubungi via DM 🙏',
+        'dm' => 'Mincar teruskan ke admin cabang dulu ya kak, mohon ditunggu sebentar 🙏',
+    ],
+];
