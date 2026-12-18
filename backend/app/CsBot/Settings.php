@@ -3,6 +3,7 @@
 namespace App\CsBot;
 
 use App\Models\AppSetting;
+use Carbon\CarbonImmutable;
 
 /**
  * The bot's knobs that are not per branch. A value saved in the panel
@@ -36,6 +37,22 @@ class Settings
     public static function style(): string
     {
         return trim((string) AppSetting::get('csbot.style')) ?: self::DEFAULT_STYLE;
+    }
+
+    /** Too old to answer? Counted from when the customer wrote it. An unknown time is not old. */
+    public static function tooOld(\DateTimeInterface|string|null $writtenAt): bool
+    {
+        $days = (int) config('csbot.max_age_days');
+
+        if ($days <= 0 || blank($writtenAt)) {
+            return false;
+        }
+
+        try {
+            return CarbonImmutable::parse($writtenAt)->lt(now()->subDays($days));
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     public static function put(string $key, string|int|bool|null $value): void

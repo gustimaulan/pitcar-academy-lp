@@ -108,7 +108,7 @@ class Poller
         $account = (array) ($row['account'] ?? []);
 
         // Tebar also lists the account's own replies, without an author. Those are ours, not a customer's.
-        if (empty($row['id']) || blank($author) || ! $this->belongs($row, $branch) || strcasecmp((string) $author, (string) ($account['username'] ?? '')) === 0) {
+        if (empty($row['id']) || blank($author) || Settings::tooOld($row['commented_at'] ?? null) || ! $this->belongs($row, $branch) || strcasecmp((string) $author, (string) ($account['username'] ?? '')) === 0) {
             return false;
         }
 
@@ -133,7 +133,7 @@ class Poller
 
     private function dm(array $row, Branch $branch): bool
     {
-        if (empty($row['id']) || ($row['last_message_direction'] ?? null) !== 'in' || empty($row['last_message_at']) || ! $this->belongs($row, $branch)) {
+        if (empty($row['id']) || ($row['last_message_direction'] ?? null) !== 'in' || empty($row['last_message_at']) || Settings::tooOld($row['last_message_at']) || ! $this->belongs($row, $branch)) {
             return false;
         }
 

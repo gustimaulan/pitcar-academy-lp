@@ -88,6 +88,13 @@ class Responder
             return;
         }
 
+        // Stored while still fresh, or before the limit existed, and old by now.
+        if (Settings::tooOld($inbound->received_at)) {
+            $inbound->close(Inbound::SKIPPED, 'terlalu_lama');
+
+            return;
+        }
+
         $text = trim((string) $inbound->text);
         $history = [];
 
@@ -206,9 +213,12 @@ class Responder
 
         $expires = $conversation['window_expires_at'] ?? null;
 
+        // The 24 hour window is closed: nothing may be sent. A DM is answered minutes after it
+        // arrives, so this is a backlog from before the bot was on, or from an outage. It is not
+        // handed off: a pile of day-old DMs, most of them offers and automated messages, would
+        // bury the handoffs that matter. It stays open in Tebar's inbox for the team.
         if ($expires === null || CarbonImmutable::parse($expires)->lte(now()->addMinute())) {
-            $this->handOff($inbound, 'jendela_tutup', 'Pelanggan menulis: '.str($text ?: (string) $inbound->text)->squish()->limit(300));
-            $inbound->close(Inbound::HANDED_OFF);
+            $inbound->close(Inbound::SKIPPED, 'jendela_tutup');
 
             return null;
         }

@@ -204,6 +204,32 @@ class ResponderTest extends CsBotTestCase
         $this->assertSame([], $this->tebar->made('hideComment'));
     }
 
+    public function test_a_stored_message_that_is_older_than_three_days_by_now_is_left_alone(): void
+    {
+        $this->live();
+
+        $inbound = $this->handle($this->comment('Buka jam berapa?', ['received_at' => now()->subDays(3)->subHour()]));
+
+        $this->assertSame(Inbound::SKIPPED, $inbound->status);
+        $this->assertSame('terlalu_lama', $inbound->skip_reason);
+        $this->assertSame([], $this->claude->calls);
+        $this->assertSame([], $this->tebar->calls);
+
+        $this->assertSame(Inbound::REPLIED, $this->handle($this->comment('Buka jam berapa?', ['received_at' => now()->subDays(2)]))->status);
+    }
+
+    public function test_a_draft_is_never_sent_later_when_the_branch_goes_live(): void
+    {
+        $inbound = $this->handle($this->comment());
+        $this->assertSame(Inbound::DRAFTED, $inbound->status);
+
+        $this->live();
+        $this->handle($inbound);
+
+        $this->assertSame([], $this->tebar->calls);
+        $this->assertSame(Inbound::DRAFTED, $inbound->refresh()->status);
+    }
+
     public function test_an_inactive_branch_or_a_bot_switched_off_does_nothing(): void
     {
         $this->branch->update(['is_active' => false]);
@@ -227,14 +253,15 @@ class ResponderTest extends CsBotTestCase
 
     // ---- DMs -------------------------------------------------------------
 
-    public function test_review_focus_3_a_dm_whose_window_closed_is_handed_off_and_not_sent(): void
+    public function test_review_focus_3_a_dm_whose_window_closed_is_never_sent_and_does_not_flood_cs(): void
     {
         $this->live();
 
         $inbound = $this->handle($this->dm('Buka jam berapa?', ['window_expires_at' => now()->subMinute()->toIso8601String()]));
 
-        $this->assertSame(Inbound::HANDED_OFF, $inbound->status);
-        $this->assertSame('jendela_tutup', $inbound->handoff->reason);
+        $this->assertSame(Inbound::SKIPPED, $inbound->status);
+        $this->assertSame('jendela_tutup', $inbound->skip_reason);
+        $this->assertNull($inbound->handoff);
         $this->assertSame([], $this->tebar->calls);
         $this->assertSame([], $this->claude->calls);
     }

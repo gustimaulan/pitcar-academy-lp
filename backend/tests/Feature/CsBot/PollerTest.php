@@ -22,6 +22,7 @@ class PollerTest extends CsBotTestCase
     {
         $this->tebar->comments = [$this->commentRow('c1', 'Buka jam berapa kak?')];
         $this->tebar->open = [$this->conversationRow('v1')];
+        config(['csbot.max_age_days' => 0]); // the fixture rows carry a fixed date
 
         $this->artisan('csbot:poll')->assertSuccessful();
         $this->artisan('csbot:poll')->assertSuccessful();
@@ -43,6 +44,7 @@ class PollerTest extends CsBotTestCase
 
     public function test_a_new_customer_message_in_the_same_conversation_is_a_new_row(): void
     {
+        config(['csbot.max_age_days' => 0]);
         $this->tebar->open = [$this->conversationRow('v1')];
         $this->artisan('csbot:poll');
 
@@ -105,6 +107,28 @@ class PollerTest extends CsBotTestCase
         $this->branch->update(['tebar_profile_id' => 'purbalingga-baru']);
 
         $this->assertNull($this->branch->refresh()->tebar_profile_uuid);
+    }
+
+    public function test_messages_older_than_three_days_are_not_stored(): void
+    {
+        $this->tebar->comments = [
+            $this->commentRow('c-new', 'Baru', ['commented_at' => now()->subDays(2)->toIso8601String()]),
+            $this->commentRow('c-old', 'Lama', ['commented_at' => now()->subDays(4)->toIso8601String()]),
+        ];
+        $this->tebar->open = [
+            $this->conversationRow('v-new', ['last_message_at' => now()->subHours(5)->toIso8601String()]),
+            $this->conversationRow('v-old', ['last_message_at' => now()->subDays(4)->toIso8601String()]),
+        ];
+
+        $this->artisan('csbot:poll');
+
+        $this->assertSame(['c-new'], Inbound::where('kind', 'comment')->pluck('tebar_id')->all());
+        $this->assertSame(['v-new'], Inbound::where('kind', 'dm')->pluck('conversation_id')->all());
+        $this->assertSame(3, (require config_path('csbot.php'))['max_age_days']);
+
+        config(['csbot.max_age_days' => 0]);
+        $this->artisan('csbot:poll');
+        $this->assertSame(4, Inbound::count());
     }
 
     public function test_our_own_comments_and_conversations_we_answered_last_are_not_stored(): void
