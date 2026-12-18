@@ -2,6 +2,7 @@
 
 namespace App\CsBot;
 
+use App\CsBot\Console\KnowledgeCommand;
 use App\CsBot\Console\PollCommand;
 use App\CsBot\Tebar\McpTebarClient;
 use App\CsBot\Tebar\TebarClient;
@@ -21,7 +22,7 @@ class CsBotServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        $this->commands([PollCommand::class]);
+        $this->commands([PollCommand::class, KnowledgeCommand::class]);
 
         // Tebar has no verified webhook yet, so polling is how messages arrive.
         // The command does nothing while the bot is switched off or has no key.
