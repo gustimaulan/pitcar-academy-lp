@@ -36,9 +36,12 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => Color::hex('#CC0000'),
             ])
             // Online classes are sold and paid here; offline programs go through leads and consultants.
-            ->navigationGroups(['Kelas online', 'Kelas offline', 'Pengaturan'])
+            ->navigationGroups(['Kelas online', 'Kelas offline', 'CS Bot Pitcar', 'Pengaturan'])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
+            // Pitcar CS Bot keeps its admin screens with the rest of its code, in app/CsBot.
+            ->discoverResources(in: app_path('CsBot/Filament/Resources'), for: 'App\CsBot\Filament\Resources')
+            ->discoverPages(in: app_path('CsBot/Filament/Pages'), for: 'App\CsBot\Filament\Pages')
             ->pages([
                 Dashboard::class,
             ])

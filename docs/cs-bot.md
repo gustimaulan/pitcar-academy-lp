@@ -1,0 +1,56 @@
+# Pitcar CS Bot
+
+Bot yang membalas komentar dan DM sosial media semua cabang Pitcar lewat Tebar dan Claude.
+Terpisah dari AI Pitcar Academy: kodenya di `backend/app/CsBot/`, tabelnya `csbot_*`,
+kunci Anthropic-nya sendiri.
+
+Rancangan: `docs/superpowers/specs/2026-12-18-pitcar-cs-bot-design.md`.
+
+## Cara kerja singkat
+
+1. `php artisan csbot:poll` jalan tiap 2 menit lewat penjadwal. Perintah ini mengambil komentar
+   yang belum dibalas dan DM yang terbuka dari Tebar, hanya untuk workspace cabang yang aktif.
+2. Tiap pesan baru masuk antrean dengan jeda acak (komentar 2 sampai 8 menit, DM 1 sampai 3 menit).
+3. Bot memutuskan: balas, oper ke CS, abaikan, atau sembunyikan. Keputusan dan alasannya
+   tercatat di menu **CS Bot Pitcar > Pesan masuk**.
+4. Cabang mode **Draf**: tidak ada yang dikirim. Cabang mode **Live**: balasan dikirim lewat Tebar.
+
+Butuh worker antrean (`php artisan queue:work`) dan penjadwal (`php artisan schedule:run` tiap menit),
+yang sudah dipakai backend ini.
+
+## Menyalakan
+
+Isi di `.env` server, lalu `php artisan config:cache` dan `php artisan migrate`:
+
+| Variabel | Isi |
+|---|---|
+| `CSBOT_ENABLED` | `true` untuk menyalakan. Bisa juga dari panel: CS Bot Pitcar > Pengaturan |
+| `CSBOT_ANTHROPIC_API_KEY` | Kunci Anthropic khusus bot, dengan batas biaya bulanan di Console |
+| `CSBOT_TEBAR_API_KEY` | Kunci Tebar `tb_live_…`, workspace "Semua workspace", centang "Izinkan menulis" |
+| `CSBOT_TEBAR_MCP_URL` | Bawaan `https://api.tebar.app/mcp` |
+| `CSBOT_MODEL_TRIAGE`, `CSBOT_MODEL_ANSWER`, `CSBOT_MODEL_TECHNICAL` | Kosong = Haiku, Haiku, Sonnet |
+
+## Menambah cabang
+
+Panel admin > CS Bot Pitcar > Cabang > Tambah cabang. Isi nama, ID workspace Tebar, dan Knowledge
+(alamat, jam buka, layanan, promo dan masa berlakunya). Cabang baru selalu mulai mati dan di mode Draf.
+
+Bot hanya menjawab dari Knowledge. Tautan, nomor telepon, dan harga yang tidak tertulis di
+Knowledge ditahan sebelum terkirim, dan pesannya dioper ke CS.
+
+## Dari Draf ke Live
+
+1. Nyalakan cabang di mode Draf dan periksa draf bot di Pesan masuk selama 3 sampai 5 hari.
+2. Matikan "Balas dengan AI" di automation Tebar cabang itu, supaya pelanggan tidak dibalas dua kali.
+3. Ubah mode cabang ke Live.
+
+## Yang belum ada
+
+- **Belum diuji ke Tebar sungguhan.** Klien MCP (`app/CsBot/Tebar/McpTebarClient.php`) ditulis dari
+  protokol MCP dan dari bentuk data yang dikembalikan tool Tebar, dan dites dengan server tiruan.
+  Uji pertama dengan kunci Pitcar harus dilakukan di mode Draf.
+- **Webhook Tebar.** Format payload dan `Tebar-Signature` belum terverifikasi; bot memakai polling.
+- **Notifikasi operan ke WA CS cabang.** Butuh template WhatsApp yang disetujui Meta. Saat ini
+  operan muncul di Pesan masuk dan di lonceng notifikasi admin.
+- **TikTok dan komentar Facebook.** Tool Tebar yang dipakai hanya menyebut Instagram, Threads, dan Messenger.
+- Laporan harian dan alert ke tim sysdev.
