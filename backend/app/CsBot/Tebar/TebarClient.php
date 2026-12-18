@@ -11,6 +11,13 @@ interface TebarClient
 {
     public function configured(): bool;
 
+    /**
+     * The same client, looking at one workspace. $profile is the workspace's
+     * id or its External ID, as set in Tebar. Without it Tebar answers for
+     * the key's default workspace only.
+     */
+    public function forProfile(?string $profile): static;
+
     /** @return array{data: list<array<string, mixed>>, next_cursor: ?string} comments nobody answered yet, newest first */
     public function unrepliedComments(?string $cursor = null): array;
 

@@ -52,6 +52,17 @@ class McpTebarClientTest extends TestCase
             && (array) $r->data()['params']['arguments'] == ['status' => 'unreplied', 'refresh' => true, 'limit' => 50]);
     }
 
+    public function test_a_client_for_a_workspace_names_it_on_every_request(): void
+    {
+        $this->fake(fn (array $body) => Http::response($this->toolResult($body['id'], ['data' => [], 'next_cursor' => null])));
+
+        (new McpTebarClient)->forProfile('purwokerto')->openConversations();
+
+        Http::assertSentCount(3);
+        Http::assertSent(fn (Request $r) => ($r->data()['method'] ?? null) === 'initialize' && $r->hasHeader('Tebar-Profile', 'purwokerto'));
+        Http::assertSent(fn (Request $r) => ($r->data()['method'] ?? null) === 'tools/call' && $r->hasHeader('Tebar-Profile', 'purwokerto'));
+    }
+
     public function test_it_reads_an_event_stream_answer(): void
     {
         $this->fake(fn (array $body) => Http::response(

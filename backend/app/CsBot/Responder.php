@@ -68,6 +68,9 @@ class Responder
     {
         $branch = $inbound->branch;
 
+        // Everything said to Tebar about this message goes to the branch's own workspace.
+        $this->tebar = $this->tebar->forProfile($branch->tebar_profile_id);
+
         // A decision made on an earlier attempt that Tebar did not take yet goes out as it is.
         // Claude is not asked again: the customer must not get a second, different answer.
         $waiting = $inbound->replies()->where('mode', 'live')->whereNull('sent_at')->whereNull('error')
@@ -274,7 +277,7 @@ class Responder
         }
 
         $reply = $action === 'balas' && $confidence >= (float) config('csbot.min_confidence')
-            ? $this->guard->clean((string) ($input['teks'] ?? ''), $inbound->kind, $branch)
+            ? $this->guard->clean((string) ($input['teks'] ?? ''), $inbound->kind, $branch, $inbound->platform)
             : null;
 
         if ($reply === null) {
@@ -303,7 +306,7 @@ class Responder
         unset($decision['handoff']);
 
         if ($action === Reply::OPER) {
-            $decision['text'] = (string) config('csbot.templates.'.$inbound->kind);
+            $decision['text'] = $this->guard->format((string) config('csbot.templates.'.$inbound->kind), ReplyGuard::limit($inbound->kind, $inbound->platform));
             $this->handOff($inbound, (string) $handoffReason, trim(($decision['reason'] ?? '').' Pelanggan menulis: '.str($customerText)->squish()->limit(300)));
         }
 
