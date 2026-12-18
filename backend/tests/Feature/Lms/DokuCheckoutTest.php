@@ -239,4 +239,23 @@ class DokuCheckoutTest extends TestCase
         $this->assertSame(OrderStatus::Expired, $unpaid->refresh()->status);
         $this->assertSame(OrderStatus::Pending, $fresh->refresh()->status);
     }
+
+    public function test_a_paid_order_is_settled_before_its_deadline_without_a_notification(): void
+    {
+        $course = $this->course();
+        $student = Student::create(['name' => 'A', 'email' => 'a@example.test']);
+        $order = Order::create([
+            'number' => 'PA261218VAPAID01', 'student_id' => $student->id, 'course_id' => $course->id, 'amount' => 99000,
+            'status' => OrderStatus::Pending, 'payment_url' => 'https://x', 'expires_at' => now()->addMinutes(50),
+        ]);
+
+        Http::fake(['*/orders/v1/status/*' => Http::response(['transaction' => ['status' => 'SUCCESS']])]);
+        Cache::flush();
+
+        $this->artisan('lms:settle-orders')->assertSuccessful();
+
+        $this->assertSame(OrderStatus::Paid, $order->refresh()->status);
+        $this->assertSame(Order::PAID_VIA_STATUS_CHECK, $order->paid_via);
+        $this->assertTrue($student->hasAccessTo($course));
+    }
 }

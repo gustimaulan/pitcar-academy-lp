@@ -14,9 +14,10 @@ Artisan::command('inspire', function () {
 // No-ops gracefully when SCALEV_API_KEY is not configured.
 Schedule::command('scalev:sync-purchases')->hourly()->withoutOverlapping();
 
-// VA and QRIS payments are only announced when they succeed, so orders that
-// ran out of time are closed here, after one last check with DOKU.
-Schedule::command('lms:settle-orders')->everyTenMinutes()->withoutOverlapping();
+// DOKU's notification is not enough on its own: virtual account payments have
+// gone unannounced. Every pending order is checked with DOKU each minute, which
+// opens the class soon after payment and closes orders that ran out of time.
+Schedule::command('lms:settle-orders')->everyMinute()->withoutOverlapping();
 
 // Class-access WhatsApp messages that hit a kirimdev outage or rate limit get
 // another try here. The first try happens right when the payment lands.
