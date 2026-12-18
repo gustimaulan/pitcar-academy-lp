@@ -46,6 +46,7 @@ class ResponderTest extends CsBotTestCase
         $inbound = $this->handle($this->comment());
 
         $this->assertSame(Inbound::REPLIED, $inbound->status);
+        $this->assertSame(self::PROFILE, $this->tebar->profile);
         $this->assertSame([['replyToComment', $inbound->tebar_id, $inbound->latestReply->text], ['setCommentStatus', $inbound->tebar_id, 'replied']], $this->tebar->calls);
         $this->assertNotNull($inbound->latestReply->sent_at);
     }

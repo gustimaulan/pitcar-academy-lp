@@ -29,6 +29,15 @@ class ReplyGuardTest extends CsBotTestCase
         $this->assertGreaterThan(1000, mb_strlen($this->clean($long)));
     }
 
+    public function test_a_tiktok_comment_reply_stays_under_150_characters(): void
+    {
+        $reply = (new ReplyGuard)->clean(str_repeat('Mobil perlu servis berkala supaya awet. ', 10), Inbound::COMMENT, $this->branch, 'tiktok');
+
+        $this->assertLessThanOrEqual(150, mb_strlen($reply));
+        $this->assertStringEndsWith('.', $reply);
+        $this->assertLessThanOrEqual(150, mb_strlen(config('csbot.templates.comment')));
+    }
+
     public function test_a_link_must_be_in_the_branch_knowledge(): void
     {
         $this->assertNotNull($this->clean('Booking di sini ya kak: https://wa.me/6281200000001'));

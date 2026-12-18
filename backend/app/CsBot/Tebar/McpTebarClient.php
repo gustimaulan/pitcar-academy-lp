@@ -22,6 +22,17 @@ class McpTebarClient implements TebarClient
 
     private int $nextId = 1;
 
+    private ?string $profile = null;
+
+    public function forProfile(?string $profile): static
+    {
+        // A copy with its own handshake: the workspace is chosen per connection.
+        $client = new static;
+        $client->profile = filled($profile) ? (string) $profile : null;
+
+        return $client;
+    }
+
     public function configured(): bool
     {
         return filled(config('csbot.tebar.api_key')) && filled(config('csbot.tebar.mcp_url'));
@@ -202,6 +213,7 @@ class McpTebarClient implements TebarClient
                 'Accept' => 'application/json, text/event-stream',
                 'MCP-Protocol-Version' => $this->initialized ? self::PROTOCOL : null,
                 'Mcp-Session-Id' => $this->session,
+                'Tebar-Profile' => $this->profile,
             ]))
             ->asJson()
             ->timeout((int) config('csbot.tebar.timeout', 30));

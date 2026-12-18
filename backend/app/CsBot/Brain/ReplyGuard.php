@@ -17,12 +17,24 @@ class ReplyGuard
 
     public const MAX_DM = 1000;
 
+    // TikTok cuts a comment off at 150 characters.
+    public const MAX_TIKTOK_COMMENT = 150;
+
     /** Text ready to send, or null when it must not be sent. */
-    public function clean(string $text, string $kind, Branch $branch): ?string
+    public function clean(string $text, string $kind, Branch $branch, ?string $platform = null): ?string
     {
-        $text = $this->format($text, $kind === Inbound::COMMENT ? self::MAX_COMMENT : self::MAX_DM);
+        $text = $this->format($text, self::limit($kind, $platform));
 
         return $text === '' || ! $this->factsKnown($text, $branch) ? null : $text;
+    }
+
+    public static function limit(string $kind, ?string $platform = null): int
+    {
+        return match (true) {
+            $kind !== Inbound::COMMENT => self::MAX_DM,
+            $platform === 'tiktok' => self::MAX_TIKTOK_COMMENT,
+            default => self::MAX_COMMENT,
+        };
     }
 
     public function format(string $text, int $max): string

@@ -7,11 +7,13 @@ use App\CsBot\Models\Branch;
 use App\CsBot\Models\Inbound;
 use App\CsBot\Tebar\TebarClient;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
- * Asks Tebar what is waiting for an answer and stores what is new. Only
- * workspaces of active branches are stored. Each new row gets one job, delayed
+ * Asks Tebar what is waiting for an answer and stores what is new, one
+ * workspace (branch) at a time, because Tebar answers for one workspace per
+ * connection. Only active branches are asked. Each new row gets one job, delayed
  * so the answer does not arrive suspiciously fast.
  */
 class Poller
@@ -25,16 +27,53 @@ class Poller
             return null;
         }
 
-        $branches = Branch::where('is_active', true)->whereNotNull('tebar_profile_id')->get()->keyBy('tebar_profile_id');
+        $found = ['comments' => 0, 'dms' => 0];
 
-        if ($branches->isEmpty()) {
-            return ['comments' => 0, 'dms' => 0];
+        foreach (Branch::where('is_active', true)->whereNotNull('tebar_profile_id')->orderBy('id')->get() as $branch) {
+            $tebar = $this->tebar->forProfile($branch->tebar_profile_id);
+
+            $found['comments'] += $this->each(fn (?string $cursor) => $tebar->unrepliedComments($cursor), fn (array $row) => $this->comment($row, $branch));
+            $found['dms'] += $this->each(fn (?string $cursor) => $tebar->openConversations($cursor), fn (array $row) => $this->dm($row, $branch));
         }
 
-        return [
-            'comments' => $this->each(fn (?string $cursor) => $this->tebar->unrepliedComments($cursor), fn (array $row) => $this->comment($row, $branches)),
-            'dms' => $this->each(fn (?string $cursor) => $this->tebar->openConversations($cursor), fn (array $row) => $this->dm($row, $branches)),
-        ];
+        return $found;
+    }
+
+    /**
+     * Is this row really from the branch's workspace? Tebar falls back to the
+     * key's default workspace when it does not know the one asked for, and a
+     * branch answering another branch's customers from its own Knowledge is
+     * the worst mistake this bot can make. So the workspace id on the row must
+     * match the branch; a branch set up with an External ID learns its id from
+     * the first row, unless another branch already owns that workspace.
+     */
+    private function belongs(array $row, Branch $branch): bool
+    {
+        $profile = (string) ($row['profile_id'] ?? '');
+
+        if ($profile === '') {
+            return false;
+        }
+
+        $known = $branch->tebar_profile_uuid ?: (Str::isUuid((string) $branch->tebar_profile_id) ? $branch->tebar_profile_id : null);
+
+        if ($known !== null) {
+            return strcasecmp((string) $known, $profile) === 0;
+        }
+
+        $taken = Branch::where('id', '!=', $branch->id)
+            ->where(fn ($q) => $q->where('tebar_profile_uuid', $profile)->orWhere('tebar_profile_id', $profile))
+            ->exists();
+
+        if ($taken) {
+            Log::warning('csbot.workspace_mismatch', ['branch' => $branch->slug, 'asked' => $branch->tebar_profile_id, 'got' => $profile]);
+
+            return false;
+        }
+
+        $branch->forceFill(['tebar_profile_uuid' => $profile])->save();
+
+        return true;
     }
 
     /**
@@ -63,14 +102,13 @@ class Poller
         return $new;
     }
 
-    private function comment(array $row, Collection $branches): bool
+    private function comment(array $row, Branch $branch): bool
     {
-        $branch = $branches->get((string) ($row['profile_id'] ?? ''));
         $author = $row['author_username'] ?? null;
         $account = (array) ($row['account'] ?? []);
 
         // Tebar also lists the account's own replies, without an author. Those are ours, not a customer's.
-        if ($branch === null || empty($row['id']) || blank($author) || strcasecmp((string) $author, (string) ($account['username'] ?? '')) === 0) {
+        if (empty($row['id']) || blank($author) || ! $this->belongs($row, $branch) || strcasecmp((string) $author, (string) ($account['username'] ?? '')) === 0) {
             return false;
         }
 
@@ -93,11 +131,9 @@ class Poller
         ]);
     }
 
-    private function dm(array $row, Collection $branches): bool
+    private function dm(array $row, Branch $branch): bool
     {
-        $branch = $branches->get((string) ($row['profile_id'] ?? ''));
-
-        if ($branch === null || empty($row['id']) || ($row['last_message_direction'] ?? null) !== 'in' || empty($row['last_message_at'])) {
+        if (empty($row['id']) || ($row['last_message_direction'] ?? null) !== 'in' || empty($row['last_message_at']) || ! $this->belongs($row, $branch)) {
             return false;
         }
 

@@ -152,6 +152,34 @@ class FakeTebar implements TebarClient
     /** @var list<array{0: string, 1: string, 2?: string}> every write, in order: [method, id, text or status] */
     public array $calls = [];
 
+    /** The workspace the bot asked for last. */
+    public ?string $profile = null;
+
+    /** @var array<string, string> External ID => workspace id, as set in Tebar */
+    public array $aliases = [];
+
+    /** true: Tebar ignores the workspace asked for and answers for its default one, whatever was asked. */
+    public bool $ignoresProfile = false;
+
+    public function forProfile(?string $profile): static
+    {
+        $this->profile = $profile;
+
+        return $this;
+    }
+
+    /** @param  list<array<string, mixed>>  $rows */
+    private function mine(array $rows): array
+    {
+        if ($this->ignoresProfile) {
+            return $rows;
+        }
+
+        $workspace = $this->aliases[$this->profile] ?? $this->profile;
+
+        return array_values(array_filter($rows, fn (array $row) => ($row['profile_id'] ?? null) === $workspace));
+    }
+
     /** Thrown by the next send, then cleared. */
     public ?TebarError $failNextSend = null;
 
@@ -162,12 +190,12 @@ class FakeTebar implements TebarClient
 
     public function unrepliedComments(?string $cursor = null): array
     {
-        return ['data' => $this->comments, 'next_cursor' => null];
+        return ['data' => $this->mine($this->comments), 'next_cursor' => null];
     }
 
     public function openConversations(?string $cursor = null): array
     {
-        return ['data' => $this->open, 'next_cursor' => null];
+        return ['data' => $this->mine($this->open), 'next_cursor' => null];
     }
 
     public function conversation(string $id): array

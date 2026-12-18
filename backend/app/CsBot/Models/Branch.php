@@ -23,6 +23,16 @@ class Branch extends Model
         return ['is_active' => 'boolean'];
     }
 
+    protected static function booted(): void
+    {
+        // A different workspace selector means a different workspace: what was learned about the old one goes.
+        static::saving(function (Branch $branch) {
+            if ($branch->isDirty('tebar_profile_id')) {
+                $branch->tebar_profile_uuid = null;
+            }
+        });
+    }
+
     public function inbound(): HasMany
     {
         return $this->hasMany(Inbound::class);

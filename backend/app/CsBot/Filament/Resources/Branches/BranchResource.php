@@ -75,10 +75,10 @@ class BranchResource extends Resource
                         ->unique(ignoreRecord: true),
 
                     TextInput::make('tebar_profile_id')
-                        ->label('ID workspace Tebar')
+                        ->label('Workspace Tebar (ID atau External ID)')
                         ->maxLength(64)
                         ->unique(ignoreRecord: true)
-                        ->helperText('ID workspace cabang ini di Tebar. Tanpa ini bot tidak tahu komentar dan DM mana milik cabang ini.'),
+                        ->helperText('ID workspace cabang ini di Tebar, atau External ID yang kamu isi di Tebar > Workspace > Ubah workspace (misalnya "purwokerto"). Tanpa ini bot tidak tahu komentar dan DM mana milik cabang ini.'),
 
                     TextInput::make('cs_whatsapp')
                         ->label('Nomor WA CS cabang')

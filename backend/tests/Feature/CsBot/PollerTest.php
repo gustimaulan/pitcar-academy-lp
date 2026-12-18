@@ -3,6 +3,7 @@
 namespace Tests\Feature\CsBot;
 
 use App\CsBot\Jobs\ProcessInbound;
+use App\CsBot\Models\Branch;
 use App\CsBot\Models\Inbound;
 use App\CsBot\Settings;
 use Illuminate\Console\Scheduling\Schedule;
@@ -61,6 +62,49 @@ class PollerTest extends CsBotTestCase
         $this->tebar->comments = [$this->commentRow('c2', 'Halo')];
         $this->artisan('csbot:poll');
         $this->assertSame(0, Inbound::count());
+    }
+
+    public function test_each_branch_is_asked_in_its_own_workspace_and_gets_only_its_own_messages(): void
+    {
+        $batam = Branch::create(['name' => 'Pitcar Batam', 'slug' => 'batam', 'tebar_profile_id' => 'batam', 'is_active' => true]);
+        $this->tebar->aliases = ['batam' => '11111111-2222-4333-8444-555555555555'];
+        $this->tebar->comments = [
+            $this->commentRow('c1', 'Halo Purbalingga'),
+            $this->commentRow('c2', 'Halo Batam', ['profile_id' => '11111111-2222-4333-8444-555555555555']),
+        ];
+
+        $this->artisan('csbot:poll');
+
+        $this->assertSame($this->branch->id, Inbound::where('tebar_id', 'c1')->value('branch_id'));
+        $this->assertSame($batam->id, Inbound::where('tebar_id', 'c2')->value('branch_id'));
+        $this->assertSame('11111111-2222-4333-8444-555555555555', $batam->refresh()->tebar_profile_uuid);
+    }
+
+    public function test_a_branch_never_gets_another_workspaces_messages_when_tebar_ignores_the_workspace_asked_for(): void
+    {
+        $utama = '87307a31-804f-4bb6-838f-c020855cd4c0';
+        $this->branch->update(['tebar_profile_id' => $utama]);
+        $batam = Branch::create(['name' => 'Pitcar Batam', 'slug' => 'batam', 'tebar_profile_id' => 'batam', 'is_active' => true]);
+        $tegal = Branch::create(['name' => 'Pitcar Tegal', 'slug' => 'tegal', 'tebar_profile_id' => '99999999-2222-4333-8444-555555555555', 'is_active' => true]);
+        $this->tebar->ignoresProfile = true;
+        $this->tebar->comments = [$this->commentRow('c1', 'Halo', ['profile_id' => $utama])];
+
+        $this->artisan('csbot:poll');
+        $this->artisan('csbot:poll');
+
+        $this->assertSame(1, Inbound::count());
+        $this->assertSame($this->branch->id, Inbound::firstOrFail()->branch_id);
+        $this->assertNull($batam->refresh()->tebar_profile_uuid);
+        $this->assertSame(0, $tegal->inbound()->count());
+    }
+
+    public function test_changing_a_branchs_workspace_forgets_the_workspace_it_had_learned(): void
+    {
+        $this->branch->forceFill(['tebar_profile_uuid' => 'old'])->save();
+
+        $this->branch->update(['tebar_profile_id' => 'purbalingga-baru']);
+
+        $this->assertNull($this->branch->refresh()->tebar_profile_uuid);
     }
 
     public function test_our_own_comments_and_conversations_we_answered_last_are_not_stored(): void
