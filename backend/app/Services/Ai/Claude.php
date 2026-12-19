@@ -133,24 +133,31 @@ class Claude
     }
 
     /**
-     * One answer as structured data: Claude must call $tool, and the arguments
-     * it fills in are the answer. Nothing is parsed out of prose. Returns the
-     * tool input, or null when Claude declined or did not call the tool.
+     * One answer as structured data: the answer must match $tool's schema, and
+     * the fields it fills in are the answer. Nothing is parsed out of prose.
+     * Returns the input, or null when Claude declined or the answer was cut off.
+     *
+     * Structured outputs, not a forced tool call: Sonnet 5.5 and Opus 5.5 reject
+     * tool_choice "tool" with a 400, and a schema-constrained answer works on every model.
      *
      * @param  list<array<string, mixed>>  $system
      * @param  list<array<string, mixed>>  $messages
      * @param  array<string, mixed>  $tool  name, description, inputSchema
+     * @param  'low'|'medium'|'high'  $effort  how hard the model thinks before it answers
      * @return array{input: ?array<string, mixed>, reply: Reply}
      */
-    public function decide(array $system, array $messages, array $tool, ?string $model = null, int $maxTokens = 1500): array
+    public function decide(array $system, array $messages, array $tool, ?string $model = null, int $maxTokens = 1500, string $effort = 'low'): array
     {
         $message = $this->client()->beta->messages->create(
             model: $model ?: $this->model(),
-            maxTokens: $maxTokens,
-            system: $system,
+            // Thinking is on by default on the current models and counts against this cap.
+            maxTokens: max($maxTokens, 4000),
+            system: [...$system, ['type' => 'text', 'text' => 'Jawab hanya dengan JSON sesuai skema. '.$tool['description']]],
             messages: $messages,
-            tools: [$tool],
-            toolChoice: ['type' => 'tool', 'name' => $tool['name']],
+            outputConfig: [
+                'effort' => $effort,
+                'format' => ['type' => 'json_schema', 'schema' => StrictSchema::of($tool['inputSchema'])],
+            ],
             fallbacks: 'default',
             betas: self::BETAS,
         );
@@ -162,14 +169,7 @@ class Claude
         $reply->cacheReadTokens = (int) $message->usage->cacheReadInputTokens;
         $reply->cacheWriteTokens = (int) $message->usage->cacheCreationInputTokens;
 
-        $input = null;
-
-        foreach ($message->content as $block) {
-            if ($block instanceof BetaToolUseBlock && $block->name === $tool['name']) {
-                $input = (array) $block->input;
-                break;
-            }
-        }
+        $input = in_array($message->stopReason, ['max_tokens', 'refusal'], true) ? null : StrictSchema::answer($message->content);
 
         return ['input' => $input, 'reply' => $reply];
     }

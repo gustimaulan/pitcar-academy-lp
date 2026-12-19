@@ -139,7 +139,7 @@ class DeskApiTest extends CsBotTestCase
         $this->tebar->failNextSend = new TebarError('Tebar menolak reply_to_comment: object_not_found: Unsupported post request.');
 
         $this->api('POST', 'inbound/'.$inbound->id.'/reply', ['scope' => '*', 'text' => 'Halo kak', 'actor' => 'Rina'])
-            ->assertStatus(502)->assertJsonPath('reason', 'send_failed')
+            ->assertStatus(503)->assertJsonPath('reason', 'send_failed')
             ->assertJsonPath('message', 'Balasan tidak terkirim. Komentarnya sudah tidak ada di Instagram (dihapus atau disembunyikan).');
 
         $this->assertSame(Inbound::HANDED_OFF, $inbound->refresh()->status);
@@ -370,7 +370,8 @@ class DeskApiTest extends CsBotTestCase
 
         $this->claude->on = true;
         $this->claude->fail = true;
-        $this->api('POST', 'test', ['scope' => '*', 'branch' => 'purbalingga', 'text' => 'Halo'])->assertStatus(502)->assertJsonPath('reason', 'ai_error');
+        $this->api('POST', 'test', ['scope' => '*', 'branch' => 'purbalingga', 'text' => 'Halo'])->assertStatus(503)->assertJsonPath('reason', 'ai_error')
+            ->assertJsonPath('message', 'AI tidak bisa dipakai: galat RuntimeException.');
     }
 
     public function test_a_comment_comes_with_its_post_and_the_other_comments_on_it(): void

@@ -3,8 +3,20 @@
 namespace App\CsBot\Brain;
 
 use Anthropic\Client;
-use Anthropic\Messages\ToolUseBlock;
+use Anthropic\Core\Exceptions\APIConnectionException;
+use Anthropic\Core\Exceptions\APITimeoutException;
+use Anthropic\Core\Exceptions\AuthenticationException;
+use Anthropic\Core\Exceptions\BadRequestException;
+use Anthropic\Core\Exceptions\InternalServerException;
+use Anthropic\Core\Exceptions\NotFoundException;
+use Anthropic\Core\Exceptions\OverloadedException;
+use Anthropic\Core\Exceptions\PaymentRequiredException;
+use Anthropic\Core\Exceptions\PermissionDeniedException;
+use Anthropic\Core\Exceptions\RateLimitException;
+use Anthropic\Core\Exceptions\ServiceUnavailableException;
+use App\Services\Ai\StrictSchema;
 use RuntimeException;
+use Throwable;
 
 /**
  * The CS bot's own door to the Claude API, with its own key
@@ -21,34 +33,33 @@ class Claude
     }
 
     /**
-     * One decision as structured data: Claude must call $tool, and the
-     * arguments it fills in are the decision. Nothing is parsed out of prose.
+     * One decision as structured data: the answer must match $tool's schema, and
+     * the fields it fills in are the decision. Nothing is parsed out of prose.
+     *
+     * Structured outputs, not a forced tool call: Sonnet 5.5 and Opus 5.5 reject
+     * tool_choice "tool" with a 400, and a schema-constrained answer works on every model.
      *
      * @param  list<array<string, mixed>>  $system
      * @param  list<array<string, mixed>>  $messages
      * @param  array<string, mixed>  $tool  name, description, inputSchema
+     * @param  'low'|'medium'|'high'  $effort  how hard the model thinks before it answers
      * @return array{input: ?array<string, mixed>, usage: array<string, int>, refused: bool}
      */
-    public function decide(array $system, array $messages, array $tool, string $model, int $maxTokens = 1000): array
+    public function decide(array $system, array $messages, array $tool, string $model, int $maxTokens = 1000, string $effort = 'low'): array
     {
         $message = $this->client()->messages->create(
-            maxTokens: $maxTokens,
+            // Thinking is on by default on the current models and counts against this cap.
+            maxTokens: max($maxTokens, 4000),
             messages: $messages,
             model: $model,
-            system: $system,
-            tools: [$tool],
-            toolChoice: ['type' => 'tool', 'name' => $tool['name']],
+            system: [...$system, ['type' => 'text', 'text' => 'Jawab hanya dengan JSON sesuai skema. '.$tool['description']]],
+            outputConfig: [
+                'effort' => $effort,
+                'format' => ['type' => 'json_schema', 'schema' => StrictSchema::of($tool['inputSchema'])],
+            ],
         );
 
-        $input = null;
-
-        foreach ($message->content as $block) {
-            if ($block instanceof ToolUseBlock && $block->name === $tool['name']) {
-                $input = json_decode((string) json_encode($block->input), true);
-                $input = is_array($input) ? $input : null;
-                break;
-            }
-        }
+        $input = $message->stopReason === 'max_tokens' ? null : StrictSchema::answer($message->content);
 
         return [
             'input' => $input,
@@ -73,5 +84,26 @@ class Claude
             baseUrl: config('csbot.anthropic.base_url') ?: null,
             requestOptions: ['timeout' => 60],
         );
+    }
+
+    /**
+     * Why a call to the model failed, in words a manager can act on. Shown on the desk, so it
+     * names the cause (key, model, quota, timeout) and never the key or the request itself.
+     */
+    public static function failure(Throwable $e): string
+    {
+        $because = match (true) {
+            $e instanceof AuthenticationException, $e instanceof PermissionDeniedException => 'kunci API AI di server bot ditolak',
+            $e instanceof NotFoundException => 'model yang dipilih tidak tersedia di layanan AI; pilih model lain di Model & batas',
+            $e instanceof PaymentRequiredException => 'saldo atau batas belanja layanan AI habis',
+            $e instanceof RateLimitException => 'batas pemakaian AI per menit tercapai; coba lagi beberapa menit lagi',
+            $e instanceof OverloadedException, $e instanceof ServiceUnavailableException, $e instanceof InternalServerException => 'layanan AI sedang penuh atau bermasalah; coba lagi sebentar',
+            $e instanceof APITimeoutException => 'AI terlalu lama menjawab; coba lagi sebentar',
+            $e instanceof APIConnectionException => 'server bot tidak bisa menghubungi layanan AI',
+            $e instanceof BadRequestException => 'permintaan ke AI ditolak: '.str($e->getMessage())->squish()->limit(160),
+            default => 'galat '.class_basename($e),
+        };
+
+        return 'AI tidak bisa dipakai: '.$because.'.';
     }
 }
