@@ -23,6 +23,9 @@ return [
         'draft' => env('CSBOT_MODEL_DRAFT') ?: 'claude-sonnet-5-5',
     ],
 
+    // The models a person may pick in Sokasistem (CS Bot > Pengaturan bot > Model & batas), separated by commas.
+    'model_options' => array_values(array_filter(array_map('trim', explode(',', (string) (env('CSBOT_MODEL_OPTIONS') ?: 'claude-haiku-5-5,claude-sonnet-5-5,claude-opus-5-5'))))),
+
     // One key for "Semua workspace" with "Izinkan menulis", from the Tebar dashboard.
     'tebar' => [
         'api_key' => env('CSBOT_TEBAR_API_KEY'),
@@ -30,7 +33,7 @@ return [
         'timeout' => (int) env('CSBOT_TEBAR_TIMEOUT', 30),
     ],
 
-    // A reply goes out only when the model is at least this sure.
+    // A reply goes out only when the model is at least this sure. The panel overrides it.
     'min_confidence' => (float) env('CSBOT_MIN_CONFIDENCE', 0.7),
 
     // Sent replies per social account per hour, so the account does not look like a spammer.
@@ -51,7 +54,7 @@ return [
     // Pages of 50 fetched per kind in one poll.
     'max_pages' => 5,
 
-    // What the customer reads when a message is handed to the branch's CS.
+    // What the customer reads when a message is handed to the branch's CS and the model wrote nothing usable.
     'templates' => [
         'comment' => 'Mincar bantu cek dulu ya kak, nanti admin cabang hubungi via DM 🙏',
         'dm' => 'Mincar teruskan ke admin cabang dulu ya kak, mohon ditunggu sebentar 🙏',

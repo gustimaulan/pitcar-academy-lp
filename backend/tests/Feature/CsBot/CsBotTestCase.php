@@ -203,6 +203,26 @@ class FakeTebar implements TebarClient
         return $this->conversations[$id] ?? throw new TebarError('not found');
     }
 
+    /** @var list<array<string, mixed>> */
+    public array $accounts = [['id' => 'acc-1', 'profile_id' => 'ws-purbalingga', 'platform' => 'instagram', 'username' => 'pitcarservice.purbalingga', 'status' => 'active']];
+
+    /** @var array<string, list<array<string, mixed>>> account id => its posts */
+    public array $posts = [];
+
+    public int $postReads = 0;
+
+    public function accounts(): array
+    {
+        return $this->mine($this->accounts);
+    }
+
+    public function posts(string $accountId, int $limit = 30): array
+    {
+        $this->postReads++;
+
+        return array_slice($this->posts[$accountId] ?? [], 0, $limit);
+    }
+
     public function replyToComment(string $commentId, string $text): void
     {
         $this->send(['replyToComment', $commentId, $text]);

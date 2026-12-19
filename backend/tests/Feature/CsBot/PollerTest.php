@@ -5,6 +5,7 @@ namespace Tests\Feature\CsBot;
 use App\CsBot\Jobs\ProcessInbound;
 use App\CsBot\Models\Branch;
 use App\CsBot\Models\Inbound;
+use App\CsBot\Poller;
 use App\CsBot\Settings;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Queue;
@@ -166,5 +167,16 @@ class PollerTest extends CsBotTestCase
 
         $this->assertCount(1, $events);
         $this->assertSame('*/2 * * * *', $events->first()->expression);
+    }
+
+    public function test_a_comment_keeps_the_kind_and_thumbnail_of_its_post(): void
+    {
+        $this->tebar->comments = [$this->commentRow('c-media', 'Keren', ['post' => ['media_type' => 'VIDEO', 'thumbnail_url' => 'https://cdn.example/thumb.jpg']])];
+
+        app(Poller::class)->run();
+
+        $context = Inbound::where('tebar_id', 'c-media')->firstOrFail()->context;
+        $this->assertSame('VIDEO', $context['post_media']);
+        $this->assertSame('https://cdn.example/thumb.jpg', $context['post_thumbnail']);
     }
 }

@@ -300,4 +300,134 @@ class DeskApiTest extends CsBotTestCase
         $this->claude->on = false;
         $this->api('POST', 'branches/purbalingga/knowledge/draft', ['scope' => '*', 'notes' => 'x'])->assertStatus(503)->assertJsonPath('reason', 'ai_off');
     }
+
+    // ---- models, the try-out, and the content around a message ---------------
+
+    public function test_models_and_the_confidence_floor_are_read_and_changed(): void
+    {
+        $this->api('GET', 'settings')->assertOk()
+            ->assertJsonPath('models.triage', 'claude-haiku-5-5')->assertJsonPath('models.technical', 'claude-sonnet-5-5')
+            ->assertJsonPath('min_confidence', 0.7)
+            ->assertJsonPath('model_options', ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5']);
+
+        $this->api('PATCH', 'settings', ['models' => ['answer' => 'claude-sonnet-5-5'], 'min_confidence' => 0.8])->assertOk()
+            ->assertJsonPath('models.answer', 'claude-sonnet-5-5')->assertJsonPath('models.triage', 'claude-haiku-5-5')
+            ->assertJsonPath('min_confidence', 0.8);
+
+        $this->api('PATCH', 'settings', ['models' => ['answer' => 'gpt-entah']])->assertStatus(422);
+        $this->api('PATCH', 'settings', ['min_confidence' => 0.2])->assertStatus(422);
+        $this->assertSame('claude-sonnet-5-5', Settings::model('answer'));
+    }
+
+    public function test_a_try_out_shows_what_the_bot_would_do_and_stores_and_sends_nothing(): void
+    {
+        $this->live();
+        $this->claude->triage = ['kategori' => 'info', 'ditujukan_ke' => 'pitcar', 'nada' => 'serius', 'sembunyikan' => false, 'balasan_oper' => '', 'alasan' => 'tanya jam buka'];
+
+        $this->api('POST', 'test', ['scope' => '*', 'branch' => 'purbalingga', 'kind' => 'comment', 'text' => 'Buka jam berapa?', 'post_text' => 'Promo akhir tahun', 'style' => 'Gaya percobaan.'])
+            ->assertOk()->assertJsonPath('action', Reply::BALAS)->assertJsonPath('category', 'info')->assertJsonPath('target', 'pitcar')
+            ->assertJsonPath('model', 'claude-haiku-5-5')->assertJsonPath('branch.mode', 'live')
+            ->assertJsonPath('text', 'Siap kak, Pitcar Purbalingga buka Senin sampai Sabtu ya 🙏');
+
+        $this->assertSame('Gaya percobaan.', $this->claude->calls[0]['system'][0]['text']);
+        $this->assertStringContainsString('Promo akhir tahun', $this->claude->calls[0]['messages'][0]['content']);
+        $this->assertSame(0, Inbound::count());
+        $this->assertSame(0, Reply::count());
+        $this->assertSame([], $this->tebar->calls);
+    }
+
+    public function test_a_try_out_of_a_dm_carries_the_turns_before_it(): void
+    {
+        $this->api('POST', 'test', ['scope' => 'purbalingga', 'branch' => 'purbalingga', 'kind' => 'dm', 'text' => 'Kalau Sabtu?', 'history' => [
+            ['from' => 'customer', 'text' => 'Buka jam berapa?'], ['from' => 'us', 'text' => 'Senin sampai Sabtu kak'],
+        ]])->assertOk();
+
+        $prompt = $this->claude->calls[0]['messages'][0]['content'];
+        $this->assertStringContainsString("[pelanggan] Buka jam berapa?\n[Pitcar] Senin sampai Sabtu kak", $prompt);
+    }
+
+    public function test_a_stored_message_is_tried_again_without_touching_it(): void
+    {
+        $inbound = $this->handedOff('pkl pull ganti oli');
+        $this->claude->triage = ['kategori' => 'ringan', 'ditujukan_ke' => 'konten', 'nada' => 'bercanda', 'sembunyikan' => false, 'balasan_oper' => '', 'alasan' => 'menyahut video'];
+
+        $this->api('POST', 'test', ['scope' => 'purbalingga', 'inbound_id' => $inbound->id])->assertOk()
+            ->assertJsonPath('action', Reply::BALAS)->assertJsonPath('message', 'pkl pull ganti oli')->assertJsonPath('tone', 'bercanda');
+
+        $this->assertSame(Inbound::HANDED_OFF, $inbound->refresh()->status);
+        $this->assertSame(0, $inbound->replies()->count());
+    }
+
+    public function test_a_try_out_stays_inside_the_callers_branches_and_needs_the_ai(): void
+    {
+        Branch::create(['name' => 'Pitcar Tegal', 'slug' => 'tegal', 'tebar_profile_id' => 'ws-tegal', 'is_active' => true]);
+
+        $this->api('POST', 'test', ['scope' => 'purbalingga', 'branch' => 'tegal', 'text' => 'Halo'])->assertStatus(404);
+        $this->api('POST', 'test', ['scope' => 'purbalingga', 'branch' => 'purbalingga'])->assertStatus(422);
+
+        $this->claude->on = false;
+        $this->api('POST', 'test', ['scope' => '*', 'branch' => 'purbalingga', 'text' => 'Halo'])->assertStatus(503)->assertJsonPath('reason', 'ai_off');
+
+        $this->claude->on = true;
+        $this->claude->fail = true;
+        $this->api('POST', 'test', ['scope' => '*', 'branch' => 'purbalingga', 'text' => 'Halo'])->assertStatus(502)->assertJsonPath('reason', 'ai_error');
+    }
+
+    public function test_a_comment_comes_with_its_post_and_the_other_comments_on_it(): void
+    {
+        $first = $this->comment('Keren videonya', ['author_username' => 'andi', 'received_at' => now()->subHour()]);
+        $first->replies()->create(['action' => Reply::BALAS, 'text' => 'Makasih kak', 'mode' => 'live', 'sent_at' => now()]);
+        $elsewhere = $this->comment('Di postingan lain', ['context' => ['post_permalink' => 'https://www.instagram.com/p/LAIN/']]);
+        $opened = $this->comment('pkl pull ganti oli', ['context' => [
+            'post_text' => 'Lagi lagi anak PKL', 'post_permalink' => 'https://www.instagram.com/p/ABC/', 'post_media' => 'VIDEO', 'post_thumbnail' => 'https://cdn.example/thumb.jpg',
+        ]]);
+
+        $this->api('GET', 'inbound/'.$opened->id, ['scope' => '*'])->assertOk()
+            ->assertJsonPath('thread.post', 'Lagi lagi anak PKL')->assertJsonPath('thread.post_media', 'VIDEO')
+            ->assertJsonPath('thread.post_thumbnail', 'https://cdn.example/thumb.jpg')
+            ->assertJsonCount(1, 'thread.others')->assertJsonPath('thread.others.0.author', 'andi')->assertJsonPath('thread.others.0.answer', 'Makasih kak');
+
+        $this->api('GET', 'inbound', ['scope' => '*', 'tab' => 'semua'])->assertJsonPath('rows.0.post', 'Lagi lagi anak PKL');
+        $this->assertNotSame($elsewhere->id, $opened->id);
+    }
+
+    public function test_a_dm_names_the_reel_or_story_it_is_about(): void
+    {
+        $this->tebar->posts['acc-1'] = [['permalink' => 'https://www.instagram.com/reel/XYZ/?igsh=abc', 'text' => 'Promo kaca film akhir tahun', 'media' => ['type' => 'video']]];
+        $inbound = $this->dm('Ini berapa kak?', [], [
+            ['direction' => 'in', 'text' => null, 'attachments' => [['type' => 'ig_reel', 'url' => 'https://www.instagram.com/reel/XYZ/']], 'sent_at' => '2026-12-18T02:59:00.000Z'],
+            ['direction' => 'in', 'text' => 'Ini berapa kak?', 'story' => ['url' => 'https://cdn.example/story.jpg'], 'sent_at' => '2026-12-18T03:00:00.000Z'],
+            ['direction' => 'in', 'text' => 'foto', 'attachments' => [['type' => 'image', 'url' => 'https://cdn.example/a.jpg']], 'sent_at' => '2026-12-18T03:00:00.000Z'],
+        ]);
+
+        $this->api('GET', 'inbound/'.$inbound->id, ['scope' => '*'])->assertOk()
+            ->assertJsonPath('thread.messages.0.shared', ['type' => 'reel', 'url' => 'https://www.instagram.com/reel/XYZ/', 'text' => 'Promo kaca film akhir tahun'])
+            ->assertJsonPath('thread.messages.1.shared.type', 'story')
+            ->assertJsonPath('thread.messages.2.shared', null);
+    }
+
+    public function test_a_branchs_recent_posts_are_listed_newest_first_and_kept_for_a_while(): void
+    {
+        $this->tebar->accounts[] = ['id' => 'acc-fb', 'profile_id' => self::PROFILE, 'platform' => 'facebook', 'username' => 'pitcar.fb', 'status' => 'active'];
+        $this->tebar->accounts[] = ['id' => 'acc-lain', 'profile_id' => 'ws-lain', 'platform' => 'instagram', 'username' => 'cabang.lain', 'status' => 'active'];
+        $this->tebar->posts = [
+            'acc-1' => [
+                ['permalink' => 'https://www.instagram.com/p/LAMA/', 'text' => 'Jam buka lebaran', 'published_at' => '2026-12-01T03:00:00.000Z', 'media' => ['type' => 'image', 'thumbnail_url' => 'https://cdn.example/a.jpg']],
+                ['permalink' => 'https://www.instagram.com/reel/BARU/', 'text' => 'Promo ganti oli', 'published_at' => '2026-12-15T03:00:00.000Z', 'media' => ['type' => 'video']],
+                ['permalink' => 'https://www.instagram.com/p/HAPUS/', 'text' => 'Sudah dihapus', 'published_at' => '2026-12-16T03:00:00.000Z', 'deleted_on_platform' => true],
+            ],
+            'acc-fb' => [['permalink' => 'https://facebook.com/x', 'text' => 'Tidak ikut', 'published_at' => '2026-12-17T03:00:00.000Z']],
+            'acc-lain' => [['permalink' => 'https://www.instagram.com/p/LAIN/', 'text' => 'Milik cabang lain', 'published_at' => '2026-12-17T03:00:00.000Z']],
+        ];
+
+        $this->api('GET', 'branches/purbalingga/posts', ['scope' => 'purbalingga'])->assertOk()
+            ->assertJsonCount(2, 'posts')->assertJsonPath('posts.0.text', 'Promo ganti oli')->assertJsonPath('posts.0.media', 'video')
+            ->assertJsonPath('posts.1.thumbnail', 'https://cdn.example/a.jpg')->assertJsonPath('posts.1.account', 'pitcarservice.purbalingga');
+
+        $this->api('GET', 'branches/purbalingga/posts', ['scope' => 'purbalingga'])->assertOk();
+        $this->assertSame(1, $this->tebar->postReads);
+        $this->api('GET', 'branches/purbalingga/posts', ['scope' => 'purbalingga', 'fresh' => 1])->assertOk();
+        $this->assertSame(2, $this->tebar->postReads);
+        $this->api('GET', 'branches/purbalingga/posts', ['scope' => 'tegal'])->assertStatus(404);
+    }
 }

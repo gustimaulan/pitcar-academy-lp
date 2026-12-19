@@ -124,6 +124,8 @@ class Poller
             'context' => [
                 'post_text' => str((string) (($row['post']['text'] ?? '')))->limit(1500)->toString(),
                 'post_permalink' => $row['post_permalink'] ?? null,
+                'post_media' => $row['post']['media_type'] ?? null,
+                'post_thumbnail' => $row['post']['thumbnail_url'] ?? null,
                 'parent_author' => $parent['author_username'] ?? null,
                 'parent_text' => isset($parent['text']) ? str((string) $parent['text'])->limit(500)->toString() : null,
                 'replies' => count((array) ($row['replies'] ?? [])),

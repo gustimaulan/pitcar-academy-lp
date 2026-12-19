@@ -62,6 +62,16 @@ class McpTebarClient implements TebarClient
         ];
     }
 
+    public function accounts(): array
+    {
+        return array_values(array_filter((array) ($this->tool('list_accounts', [])['accounts'] ?? []), 'is_array'));
+    }
+
+    public function posts(string $accountId, int $limit = 30): array
+    {
+        return $this->page($this->tool('list_posts', ['account_id' => $accountId, 'limit' => min(50, max(1, $limit))]))['data'];
+    }
+
     public function replyToComment(string $commentId, string $text): void
     {
         $this->tool('reply_to_comment', ['comment_id' => $commentId, 'text' => $text]);
