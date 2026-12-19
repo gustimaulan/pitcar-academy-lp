@@ -162,6 +162,7 @@ class Drafter
                 $tool,
                 Settings::model('draft'),
                 8000,
+                'medium',
             );
         } catch (Throwable $e) {
             report($e);
