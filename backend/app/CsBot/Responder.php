@@ -2,9 +2,7 @@
 
 namespace App\CsBot;
 
-use App\CsBot\Brain\Claude;
-use App\CsBot\Brain\Prompt;
-use App\CsBot\Brain\ReplyGuard;
+use App\CsBot\Brain\Decider;
 use App\CsBot\Filament\Resources\Inbounds\InboundResource;
 use App\CsBot\Models\Handoff;
 use App\CsBot\Models\Inbound;
@@ -28,13 +26,10 @@ use Throwable;
  */
 class Responder
 {
-    private const HANDOFF_CATEGORIES = ['harga_booking', 'komplain'];
-
     public function __construct(
         private TebarClient $tebar,
-        private Claude $claude,
-        private Prompt $prompt,
-        private ReplyGuard $guard,
+        private Decider $decider,
+        private Content $content,
     ) {}
 
     /** @throws TebarError|Throwable when Tebar or Claude is down; the row stays pending and the job runs again. */
@@ -133,7 +128,7 @@ class Responder
             return;
         }
 
-        if (! $this->claude->configured()) {
+        if (! $this->decider->configured()) {
             $inbound->close(Inbound::FAILED, 'ai_belum_diatur');
 
             return;
@@ -207,6 +202,13 @@ class Responder
 
         $text = trim(collect($pending)->pluck('text')->filter()->implode("\n"));
 
+        // "Ini berapa kak?" under a shared reel is a question about that reel: keep what it says for the prompt.
+        $shared = $this->quietly(fn () => $this->content->sharedIn($inbound->branch, $pending)) ?? [];
+
+        if ($shared !== []) {
+            $inbound->forceFill(['context' => [...(array) $inbound->context, 'shared' => $shared]])->save();
+        }
+
         if ($text !== '' && $text !== trim((string) $inbound->text)) {
             $inbound->forceFill(['text' => $text])->save();
         }
@@ -236,83 +238,16 @@ class Responder
     /** @param  list<array{from: string, text: string}>  $history */
     private function decide(Inbound $inbound, string $text, array $history): void
     {
-        $branch = $inbound->branch;
-        $system = $this->prompt->system($branch);
-        $messages = $this->prompt->messages($inbound, $text, $history);
-
         // An API failure throws out of here on purpose: the row stays pending and the job retries.
-        $triage = $this->claude->decide($system, $messages, $this->prompt->triageTool(), (string) config('csbot.models.triage'), 300);
-        $usage = $triage['usage'];
-        $category = $triage['input']['kategori'] ?? null;
-        $why = is_string($triage['input']['alasan'] ?? null) ? $triage['input']['alasan'] : null;
-        $base = ['category' => $category, 'model' => (string) config('csbot.models.triage')];
+        $result = $this->decider->decide($inbound, $text, $history);
 
-        if ($triage['refused'] || ! in_array($category, Prompt::CATEGORIES, true)) {
-            $this->record($inbound, Reply::OPER, ['reason' => 'Triase tidak memberi kategori yang bisa dipakai.', 'handoff' => 'tidak_yakin', ...$base], $usage, $text);
-
-            return;
-        }
-
-        // A rough joke between commenters is not a grievance against the workshop: it gets a light answer, not a handoff.
-        if ($category === 'komplain' && ($triage['input']['nada'] ?? null) === 'bercanda' && in_array($triage['input']['ditujukan_ke'] ?? null, ['orang_lain', 'konten'], true)) {
-            $category = 'ringan';
-            $base['category'] = $category;
-        }
-
-        if ($category === 'spam') {
-            $hide = $inbound->isComment() && filter_var($triage['input']['sembunyikan'] ?? false, FILTER_VALIDATE_BOOLEAN);
-            $this->record($inbound, $hide ? Reply::SEMBUNYIKAN : Reply::ABAIKAN, ['reason' => $why, ...$base], $usage, $text);
-
-            return;
-        }
-
-        if (in_array($category, self::HANDOFF_CATEGORIES, true)) {
-            $this->record($inbound, Reply::OPER, ['reason' => $why, 'handoff' => $category, ...$base], $usage, $text);
-
-            return;
-        }
-
-        $model = (string) config($category === 'teknis' ? 'csbot.models.technical' : 'csbot.models.answer');
-        $answer = $this->claude->decide($system, $messages, $this->prompt->answerTool(), $model, 800);
-        $usage = array_map(fn (string $key) => $usage[$key] + ($answer['usage'][$key] ?? 0), array_combine(array_keys($usage), array_keys($usage)));
-        $input = $answer['input'] ?? [];
-        $action = $input['aksi'] ?? null;
-        $confidence = is_numeric($input['yakin'] ?? null) ? max(0.0, min(1.0, (float) $input['yakin'])) : 0.0;
-        $base = ['category' => $category, 'model' => $model, 'confidence' => $confidence, 'reason' => is_string($input['alasan'] ?? null) ? $input['alasan'] : $why];
-
-        if ($answer['refused'] || ! in_array($action, Prompt::ACTIONS, true)) {
-            $this->record($inbound, Reply::OPER, ['handoff' => 'tidak_yakin', ...$base, 'reason' => 'AI tidak memberi keputusan yang bisa dipakai.'], $usage, $text);
-
-            return;
-        }
-
-        if ($action === 'abaikan') {
-            $this->record($inbound, Reply::ABAIKAN, $base, $usage, $text);
-
-            return;
-        }
-
-        $reply = $action === 'balas' && $confidence >= (float) config('csbot.min_confidence')
-            ? $this->guard->clean((string) ($input['teks'] ?? ''), $inbound->kind, $branch, $inbound->platform)
-            : null;
-
-        if ($reply === null) {
-            if ($action === 'balas' && $confidence >= (float) config('csbot.min_confidence')) {
-                $base['reason'] = 'Balasan AI ditahan: kosong, atau berisi tautan, nomor, atau harga yang tidak ada di Knowledge. '.$base['reason'];
-            }
-
-            $this->record($inbound, Reply::OPER, ['handoff' => 'tidak_yakin', ...$base], $usage, $text);
-
-            return;
-        }
-
-        $this->record($inbound, Reply::BALAS, ['text' => $reply, ...$base], $usage, $text);
+        $this->record($inbound, $result['action'], $result['decision'], $result['usage'], $text);
     }
 
     /**
      * Writes the decision down, then carries it out if the branch is live.
      *
-     * @param  array<string, mixed>  $decision  category, model, reason, confidence, text; "handoff" = the handoff reason
+     * @param  array<string, mixed>  $decision  what the Decider returned: category, model, reason, confidence, text; "handoff" = the handoff reason
      * @param  array<string, int>  $usage
      */
     private function record(Inbound $inbound, string $action, array $decision, array $usage, string $customerText): void
@@ -322,7 +257,6 @@ class Responder
         unset($decision['handoff']);
 
         if ($action === Reply::OPER) {
-            $decision['text'] = $this->guard->format((string) config('csbot.templates.'.$inbound->kind), ReplyGuard::limit($inbound->kind, $inbound->platform));
             $this->handOff($inbound, (string) $handoffReason, trim(($decision['reason'] ?? '').' Pelanggan menulis: '.str($customerText)->squish()->limit(300)));
         }
 
@@ -453,12 +387,14 @@ class Responder
     }
 
     /** For steps whose failure must not undo what already happened (inbox marks, the bell). */
-    private function quietly(callable $do): void
+    private function quietly(callable $do): mixed
     {
         try {
-            $do();
+            return $do();
         } catch (Throwable $e) {
             report($e);
+
+            return null;
         }
     }
 }

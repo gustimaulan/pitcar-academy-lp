@@ -2,11 +2,14 @@
 
 namespace App\CsBot\Desk;
 
+use App\CsBot\Brain\Decider;
 use App\CsBot\Brain\ReplyGuard;
+use App\CsBot\Content;
 use App\CsBot\Models\Branch;
 use App\CsBot\Models\Handoff;
 use App\CsBot\Models\Inbound;
 use App\CsBot\Models\Reply;
+use App\CsBot\Settings;
 use App\CsBot\Tebar\TebarClient;
 use App\CsBot\Tebar\TebarError;
 use Illuminate\Database\Eloquent\Builder;
@@ -22,7 +25,10 @@ class Desk
 {
     public const TABS = ['perlu', 'draf', 'dibalas', 'semua'];
 
-    public function __construct(private TebarClient $tebar) {}
+    /** How many other comments of the same post a person sees beside the one opened. */
+    private const NEIGHBOURS = 12;
+
+    public function __construct(private TebarClient $tebar, private Decider $decider, private Content $content) {}
 
     /**
      * @param  list<string>|null  $scope  branch slugs, or null for every branch
@@ -61,10 +67,13 @@ class Desk
 
         if ($inbound->isComment()) {
             return $out + ['thread' => [
-                'post' => str((string) ($context['post_text'] ?? ''))->limit(600)->toString(),
+                'post' => (string) ($context['post_text'] ?? ''),
+                'post_media' => $context['post_media'] ?? null,
+                'post_thumbnail' => $context['post_thumbnail'] ?? null,
                 'parent' => filled($context['parent_text'] ?? null)
                     ? ['author' => $context['parent_author'] ?? null, 'text' => $context['parent_text']]
                     : null,
+                'others' => $this->others($inbound),
             ]];
         }
 
@@ -76,14 +85,21 @@ class Desk
         }
 
         $expires = $live['conversation']['window_expires_at'] ?? null;
+        // The reel, post or story each message is about, with its caption when it is the branch's own post.
+        $shared = array_map(function (array $m) use ($inbound) {
+            $item = Content::shared($m);
+
+            return $item === null ? null : $item + ['text' => filled($item['url']) ? ($this->content->find($inbound->branch, $item['url'])['text'] ?? null) : null];
+        }, $live['messages']);
 
         return $out + ['thread' => [
-            'messages' => array_map(fn ($m) => [
+            'messages' => array_map(fn ($m, $i) => [
                 'from' => ($m['direction'] ?? '') === 'in' ? 'customer' : 'us',
                 'text' => (string) ($m['text'] ?? ''),
                 'media' => ! empty($m['attachments']),
+                'shared' => $shared[$i] ?? null,
                 'at' => $m['sent_at'] ?? null,
-            ], $live['messages']),
+            ], $live['messages'], array_keys($live['messages'])),
             'window_expires_at' => $expires,
             'window_open' => $expires !== null && strtotime((string) $expires) > time(),
         ]];
@@ -186,6 +202,161 @@ class Desk
         ];
     }
 
+    /**
+     * What the bot would do with a message right now, with the settings as they are. Nothing is
+     * stored and nothing reaches the customer: this is for a person tuning the style and Knowledge.
+     *
+     * @param  array<string, mixed>  $data  inbound_id, or branch + text with kind, platform, post_text, parent_text, history; style
+     * @return array<string, mixed>
+     */
+    public function test(?array $scope, array $data): array
+    {
+        if (! $this->decider->configured()) {
+            throw new DeskError('AI bot belum diatur di server, jadi belum bisa diuji.', 503, 'ai_off');
+        }
+
+        $history = [];
+
+        if (filled($data['inbound_id'] ?? null)) {
+            $inbound = $this->find($scope, (int) $data['inbound_id']);
+            $text = trim((string) $inbound->text);
+
+            if (! $inbound->isComment()) {
+                [$text, $history] = $this->unanswered($inbound, $text);
+            }
+        } else {
+            $branch = Branch::where('slug', (string) ($data['branch'] ?? ''))
+                ->when($scope !== null, fn (Builder $q) => $q->whereIn('slug', $scope))->first();
+
+            if ($branch === null) {
+                throw new DeskError('Pilih cabang yang mau diuji.', 404, 'not_found');
+            }
+
+            $text = trim((string) ($data['text'] ?? ''));
+            $kind = ($data['kind'] ?? null) === Inbound::DM ? Inbound::DM : Inbound::COMMENT;
+            $inbound = new Inbound([
+                'branch_id' => $branch->id, 'kind' => $kind, 'platform' => $data['platform'] ?? 'instagram',
+                'account_username' => 'pitcar', 'author_username' => 'pelanggan', 'text' => $text,
+                'context' => $kind === Inbound::COMMENT ? ['post_text' => $data['post_text'] ?? null, 'parent_text' => $data['parent_text'] ?? null] : [],
+            ]);
+            $inbound->setRelation('branch', $branch);
+
+            foreach ((array) ($data['history'] ?? []) as $turn) {
+                if (filled($turn['text'] ?? null)) {
+                    $history[] = ['from' => ($turn['from'] ?? '') === 'us' ? 'Pitcar' : 'pelanggan', 'text' => (string) $turn['text']];
+                }
+            }
+        }
+
+        if ($text === '') {
+            throw new DeskError('Pesan ini tidak punya teks untuk diuji.');
+        }
+
+        try {
+            $result = $this->decider->decide($inbound, $text, $inbound->isComment() ? [] : $history, filled($data['style'] ?? null) ? (string) $data['style'] : null);
+        } catch (Throwable $e) {
+            Log::warning('csbot.test_failed', ['error' => $e->getMessage()]);
+
+            throw new DeskError('AI sedang tidak bisa dihubungi. Coba lagi sebentar.', 502, 'ai_error');
+        }
+
+        $decision = $result['decision'];
+        $handoff = $decision['handoff'] ?? null;
+
+        return [
+            'action' => $result['action'],
+            'text' => $decision['text'] ?? null,
+            'reason' => $decision['reason'] ?? null,
+            'category' => $decision['category'] ?? null,
+            'confidence' => $decision['confidence'] ?? null,
+            'model' => $decision['model'] ?? null,
+            'handoff' => $handoff === null ? null : (Handoff::REASON_LABELS[$handoff] ?? 'perlu bantuan'),
+            'target' => $result['read']['target'],
+            'tone' => $result['read']['tone'],
+            'min_confidence' => Settings::minConfidence(),
+            'message' => $text,
+            'branch' => ['slug' => $inbound->branch->slug, 'name' => $inbound->branch->name, 'mode' => $inbound->branch->mode],
+        ];
+    }
+
+    /**
+     * A stored DM as the bot would read it now: the customer's trailing messages, and what came before.
+     * When Tebar cannot be read, the stored text alone is tried.
+     *
+     * @return array{0: string, 1: list<array{from: string, text: string}>}
+     */
+    private function unanswered(Inbound $inbound, string $stored): array
+    {
+        try {
+            $messages = $this->tebar->forProfile($inbound->branch->tebar_profile_id)->conversation((string) $inbound->conversation_id)['messages'];
+        } catch (Throwable) {
+            return [$stored, []];
+        }
+
+        $pending = [];
+
+        foreach (array_reverse($messages) as $message) {
+            if (($message['direction'] ?? null) !== 'in') {
+                break;
+            }
+
+            array_unshift($pending, $message);
+        }
+
+        $history = [];
+
+        foreach (array_slice($messages, 0, count($messages) - count($pending)) as $message) {
+            if (filled($message['text'] ?? null)) {
+                $history[] = ['from' => ($message['direction'] ?? null) === 'in' ? 'pelanggan' : 'Pitcar', 'text' => (string) $message['text']];
+            }
+        }
+
+        return [trim(collect($pending)->pluck('text')->filter()->implode("\n")) ?: $stored, $history];
+    }
+
+    /**
+     * The other comments of the same post, oldest first, each with what Pitcar answered.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function others(Inbound $inbound): array
+    {
+        $post = $inbound->context['post_permalink'] ?? null;
+
+        if (blank($post)) {
+            return [];
+        }
+
+        return Inbound::query()
+            ->where('kind', Inbound::COMMENT)->where('branch_id', $inbound->branch_id)->where('id', '!=', $inbound->id)
+            ->where('context->post_permalink', $post)
+            ->with(['replies' => fn ($q) => $q->whereNotNull('sent_at')->whereIn('action', [Reply::BALAS, Reply::MANUAL])->latest('id')])
+            ->latest('received_at')->limit(self::NEIGHBOURS)->get()->reverse()
+            ->map(fn (Inbound $other) => [
+                'id' => $other->id,
+                'author' => $other->author_username,
+                'text' => str((string) $other->text)->limit(300)->toString(),
+                'at' => $other->received_at?->toIso8601String(),
+                'answer' => $other->replies->first()?->text,
+            ])->values()->all();
+    }
+
+    /**
+     * The branch's own recent posts, for a person to pick captions from.
+     *
+     * @return array{posts: list<array<string, mixed>>}
+     */
+    public function posts(Branch $branch, bool $fresh = false): array
+    {
+        try {
+            return ['posts' => $this->content->recent($branch, $fresh)];
+        } catch (Throwable $e) {
+            Log::warning('csbot.posts_failed', ['branch' => $branch->slug, 'error' => $e->getMessage()]);
+
+            throw new DeskError('Postingan cabang tidak bisa dibaca dari Tebar sekarang. Coba lagi sebentar.', 502, 'tebar_error');
+        }
+    }
+
     private function close(Inbound $inbound, string $actor): void
     {
         $inbound->handoff()->whereNull('resolved_at')->update(['resolved_at' => now(), 'resolved_by_name' => $actor]);
@@ -252,6 +423,7 @@ class Desk
             'status' => $inbound->status,
             'skip_reason' => $inbound->skip_reason,
             'permalink' => $inbound->context['post_permalink'] ?? null,
+            'post' => $inbound->isComment() ? str((string) ($inbound->context['post_text'] ?? ''))->squish()->limit(90)->toString() : '',
             'limit' => ReplyGuard::limit($inbound->kind, $inbound->platform),
             'handoff' => $handoff === null ? null : [
                 'reason' => $handoff->reason,
@@ -274,6 +446,7 @@ class Desk
             'reason' => $reply->reason,
             'category' => $reply->category,
             'confidence' => $reply->confidence,
+            'model' => $reply->model,
             'mode' => $reply->mode,
             'sent_at' => $reply->sent_at?->toIso8601String(),
             'sent_by' => $reply->sent_by,

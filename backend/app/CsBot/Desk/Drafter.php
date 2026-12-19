@@ -4,6 +4,7 @@ namespace App\CsBot\Desk;
 
 use App\CsBot\Brain\Claude;
 use App\CsBot\Models\Branch;
+use App\CsBot\Settings;
 use Throwable;
 
 /**
@@ -159,7 +160,7 @@ class Drafter
                 [['type' => 'text', 'text' => $system]],
                 [['role' => 'user', 'content' => $user]],
                 $tool,
-                (string) config('csbot.models.draft'),
+                Settings::model('draft'),
                 8000,
             );
         } catch (Throwable $e) {

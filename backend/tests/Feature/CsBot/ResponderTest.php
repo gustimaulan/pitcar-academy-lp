@@ -7,6 +7,7 @@ use App\CsBot\Models\Handoff;
 use App\CsBot\Models\Inbound;
 use App\CsBot\Models\Reply;
 use App\CsBot\Responder;
+use App\CsBot\Settings;
 use App\CsBot\Tebar\TebarError;
 use RuntimeException;
 
@@ -451,5 +452,110 @@ class ResponderTest extends CsBotTestCase
         ProcessInbound::dispatchSync($inbound->id);
 
         $this->assertSame(Inbound::DRAFTED, $inbound->refresh()->status);
+    }
+
+    // ---- handing off in the bot's own words, settings from the panel ----------
+
+    public function test_a_handoff_uses_the_models_own_sentence_when_it_states_no_unknown_fact(): void
+    {
+        $this->live();
+        $this->claude->triage = ['kategori' => 'harga_booking', 'ditujukan_ke' => 'pitcar', 'nada' => 'serius', 'sembunyikan' => false, 'balasan_oper' => 'Soal biaya servis rem, admin cabang lanjut bantu lewat DM ya kak 🙏', 'alasan' => 'tanya harga'];
+
+        $inbound = $this->handle($this->comment('Servis rem berapa kak?'));
+
+        $this->assertSame(Inbound::HANDED_OFF, $inbound->status);
+        $this->assertSame('Soal biaya servis rem, admin cabang lanjut bantu lewat DM ya kak 🙏', $this->tebar->made('replyToComment')[0][2]);
+        $this->assertCount(1, $this->claude->calls); // no second model call for a price question
+    }
+
+    public function test_a_handoff_sentence_with_an_invented_price_falls_back_to_the_fixed_one(): void
+    {
+        $this->live();
+        $this->claude->triage = ['kategori' => 'harga_booking', 'ditujukan_ke' => 'pitcar', 'nada' => 'serius', 'sembunyikan' => false, 'balasan_oper' => 'Servis rem mulai Rp99.000 kak, admin lanjut via DM', 'alasan' => 'tanya harga'];
+
+        $this->handle($this->comment('Servis rem berapa kak?'));
+
+        $this->assertSame(config('csbot.templates.comment'), $this->tebar->made('replyToComment')[0][2]);
+    }
+
+    public function test_the_answer_step_hands_off_in_its_own_words_too(): void
+    {
+        $this->claude->answer = ['aksi' => 'oper_ke_cs', 'teks' => 'Untuk home service Mincar tanyakan ke admin cabang dulu ya kak', 'alasan' => 'tidak ada di Knowledge', 'yakin' => 0.4];
+
+        $inbound = $this->handle($this->comment('Bisa home service?'));
+
+        $this->assertSame(Reply::OPER, $inbound->latestReply->action);
+        $this->assertSame('Untuk home service Mincar tanyakan ke admin cabang dulu ya kak', $inbound->latestReply->text);
+    }
+
+    public function test_a_joke_about_the_post_that_names_a_service_is_answered_not_handed_off(): void
+    {
+        $this->claude->triage = ['kategori' => 'harga_booking', 'ditujukan_ke' => 'konten', 'nada' => 'bercanda', 'sembunyikan' => false, 'balasan_oper' => '', 'alasan' => 'menyahut isi video'];
+        $this->claude->answer = ['aksi' => 'balas', 'teks' => 'Wkwk anak PKL andalan ganti oli kak 😄', 'alasan' => 'candaan tentang konten', 'yakin' => 0.9];
+
+        $inbound = $this->handle($this->comment('pkl pull ganti oli'));
+
+        $this->assertSame(Inbound::DRAFTED, $inbound->status);
+        $this->assertSame('ringan', $inbound->latestReply->category);
+        $this->assertNull($inbound->handoff);
+    }
+
+    public function test_models_and_the_confidence_floor_picked_in_the_panel_are_used(): void
+    {
+        Settings::put('model.triage', 'claude-sonnet-5-5');
+        Settings::put('model.answer', 'claude-opus-5-5');
+        Settings::put('min_confidence', '0.95');
+
+        $inbound = $this->handle($this->comment());
+
+        $this->assertSame('claude-sonnet-5-5', $this->claude->calls[0]['model']);
+        $this->assertSame('claude-opus-5-5', $this->claude->calls[1]['model']);
+        $this->assertSame(Reply::OPER, $inbound->latestReply->action); // 0.9 is below the floor of 0.95
+    }
+
+    public function test_a_model_no_longer_on_the_list_falls_back_to_the_default(): void
+    {
+        Settings::put('model.answer', 'model-yang-sudah-dicabut');
+
+        $this->handle($this->comment());
+
+        $this->assertSame('claude-haiku-5-5', $this->claude->calls[1]['model']);
+    }
+
+    public function test_the_prompt_names_the_branchs_cs_number_and_the_kind_of_post(): void
+    {
+        $this->handle($this->comment('Halo', ['context' => ['post_text' => 'Lagi lagi anak PKL', 'post_media' => 'VIDEO', 'post_permalink' => 'https://www.instagram.com/p/ABC/', 'replies' => 0]]));
+
+        $this->assertStringContainsString('Nomor WhatsApp CS cabang (boleh disebut saat mengoper ke CS): 6281200000001', $this->claude->calls[0]['system'][1]['text']);
+        $this->assertStringContainsString('<caption_postingan jenis="video">Lagi lagi anak PKL</caption_postingan>', $this->claude->calls[0]['messages'][0]['content']);
+    }
+
+    // ---- a DM about a reel or story the customer sent along -------------------
+
+    public function test_a_dm_under_one_of_our_own_reels_is_answered_with_its_caption_in_view(): void
+    {
+        $this->tebar->posts['acc-1'] = [['permalink' => 'https://www.instagram.com/reel/XYZ/', 'text' => 'Promo kaca film akhir tahun', 'media' => ['type' => 'video']]];
+
+        $inbound = $this->handle($this->dm('Ini berapa kak?', [], [
+            ['direction' => 'out', 'text' => 'Halo kak', 'sent_at' => '2026-12-18T02:00:00.000Z'],
+            ['direction' => 'in', 'text' => null, 'attachments' => [['type' => 'ig_reel', 'url' => 'https://www.instagram.com/reel/XYZ/?igsh=1']], 'sent_at' => '2026-12-18T02:59:00.000Z'],
+            ['direction' => 'in', 'text' => 'Ini berapa kak?', 'sent_at' => '2026-12-18T03:00:00.000Z'],
+        ]));
+
+        $prompt = $this->claude->calls[0]['messages'][0]['content'];
+        $this->assertStringContainsString('<konten_yang_dikirim_pelanggan jenis="reel" milik="Pitcar">Promo kaca film akhir tahun</konten_yang_dikirim_pelanggan>', $prompt);
+        $this->assertSame('Promo kaca film akhir tahun', $inbound->context['shared'][0]['text']);
+    }
+
+    public function test_a_shared_reel_that_is_not_ours_is_named_as_unreadable_and_tebar_trouble_does_not_stop_the_bot(): void
+    {
+        $this->tebar->accounts = [];
+
+        $inbound = $this->handle($this->dm('Bisa kayak gini?', [], [
+            ['direction' => 'in', 'text' => 'Bisa kayak gini?', 'story' => ['url' => 'https://cdn.example/story.jpg'], 'sent_at' => '2026-12-18T03:00:00.000Z'],
+        ]));
+
+        $this->assertStringContainsString('membalas story yang isinya tidak bisa kamu baca', $this->claude->calls[0]['messages'][0]['content']);
+        $this->assertSame(Inbound::DRAFTED, $inbound->status);
     }
 }

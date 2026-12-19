@@ -19,6 +19,9 @@ class DeskController
             'enabled' => Settings::enabled(),
             'style' => Settings::style(),
             'style_is_default' => Settings::style() === Settings::DEFAULT_STYLE,
+            'models' => Settings::models(),
+            'model_options' => Settings::modelOptions(),
+            'min_confidence' => Settings::minConfidence(),
         ]);
     }
 
@@ -28,6 +31,9 @@ class DeskController
         $data = $request->validate([
             'enabled' => ['sometimes', 'boolean'],
             'style' => ['sometimes', 'nullable', 'string', 'max:12000'],
+            'models' => ['sometimes', 'array'],
+            'models.*' => ['required', Rule::in(Settings::modelOptions())],
+            'min_confidence' => ['sometimes', 'numeric', 'min:0.5', 'max:0.95'],
         ]);
 
         if (array_key_exists('enabled', $data)) {
@@ -36,6 +42,15 @@ class DeskController
 
         if (array_key_exists('style', $data)) {
             Settings::put('style', filled($data['style']) ? trim($data['style']) : null);
+        }
+
+        // A role left out keeps its model; an unknown role is ignored.
+        foreach (array_intersect_key($data['models'] ?? [], array_flip(Settings::MODEL_ROLES)) as $role => $model) {
+            Settings::put('model.'.$role, $model);
+        }
+
+        if (array_key_exists('min_confidence', $data)) {
+            Settings::put('min_confidence', (string) round((float) $data['min_confidence'], 2));
         }
 
         return $this->settings();
@@ -82,6 +97,14 @@ class DeskController
         return response()->json($this->desk->branch($branch));
     }
 
+    /** The branch's recent posts with their captions, read from Tebar. */
+    public function posts(Request $request, string $slug): JsonResponse
+    {
+        $branch = $this->branchOf($request, $slug);
+
+        return $this->guarded(fn () => $this->desk->posts($branch, $request->boolean('fresh')));
+    }
+
     /** Rough notes, and the Knowledge the person has on screen, become a tidy draft. Nothing is saved. */
     public function draftKnowledge(Request $request, string $slug): JsonResponse
     {
@@ -108,6 +131,26 @@ class DeskController
             trim($data['text']), $data['kind'] ?? null, $data['today'] ?? now('Asia/Jakarta')->toDateString(),
             filled($data['branch'] ?? null) ? ' cabang '.trim($data['branch']) : '',
         ));
+    }
+
+    /** What the bot would answer, without storing or sending anything. */
+    public function test(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'inbound_id' => ['nullable', 'integer', 'min:1', 'required_without:text'],
+            'branch' => ['nullable', 'string', 'max:120', 'required_without:inbound_id'],
+            'text' => ['nullable', 'string', 'max:2200', 'required_without:inbound_id'],
+            'kind' => ['nullable', Rule::in([Inbound::COMMENT, Inbound::DM])],
+            'platform' => ['nullable', Rule::in(['instagram', 'tiktok', 'facebook', 'threads', 'youtube'])],
+            'post_text' => ['nullable', 'string', 'max:1500'],
+            'parent_text' => ['nullable', 'string', 'max:500'],
+            'history' => ['nullable', 'array', 'max:20'],
+            'history.*.from' => ['required', Rule::in(['customer', 'us'])],
+            'history.*.text' => ['required', 'string', 'max:2200'],
+            'style' => ['nullable', 'string', 'max:12000'],
+        ]);
+
+        return $this->guarded(fn () => $this->desk->test($this->scope($request), $data));
     }
 
     public function inbox(Request $request): JsonResponse

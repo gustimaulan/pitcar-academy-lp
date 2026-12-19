@@ -27,6 +27,12 @@ interface TebarClient
     /** @return array{conversation: array<string, mixed>, messages: list<array<string, mixed>>} messages oldest first */
     public function conversation(string $id): array;
 
+    /** @return list<array<string, mixed>> the social accounts of the workspace */
+    public function accounts(): array;
+
+    /** @return list<array<string, mixed>> an account's own posts, newest first, also those made in the platform's app */
+    public function posts(string $accountId, int $limit = 30): array;
+
     public function replyToComment(string $commentId, string $text): void;
 
     public function sendDm(string $conversationId, string $text): void;
