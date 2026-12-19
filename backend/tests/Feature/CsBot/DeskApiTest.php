@@ -227,4 +227,19 @@ class DeskApiTest extends CsBotTestCase
         $this->api('PATCH', 'branches/purbalingga', ['scope' => '*', 'mode' => 'otomatis'])->assertStatus(422);
         $this->assertSame('live', $this->branch->refresh()->mode);
     }
+
+    public function test_the_style_and_a_branch_s_knowledge_are_edited_from_the_desk(): void
+    {
+        $this->api('GET', 'settings')->assertOk()->assertJsonPath('style_is_default', true);
+        $this->api('PATCH', 'settings', ['style' => 'Kamu Mincar. Ikut bercanda kalau diajak bercanda.'])
+            ->assertOk()->assertJsonPath('style_is_default', false)->assertJsonPath('enabled', true);
+        $this->assertSame('Kamu Mincar. Ikut bercanda kalau diajak bercanda.', Settings::style());
+        $this->api('PATCH', 'settings', ['style' => ''])->assertOk()->assertJsonPath('style_is_default', true);
+
+        $this->api('PATCH', 'branches/purbalingga', ['scope' => 'purbalingga', 'knowledge' => 'Alamat: Jl. Baru No. 2', 'cs_whatsapp' => '6281200000002'])
+            ->assertOk()->assertJsonPath('knowledge', 'Alamat: Jl. Baru No. 2')->assertJsonPath('cs_whatsapp', '6281200000002');
+        $this->api('PATCH', 'branches/purbalingga', ['scope' => 'tegal', 'knowledge' => 'x'])->assertNotFound();
+        $this->api('PATCH', 'branches/purbalingga', ['scope' => '*', 'cs_whatsapp' => 'wa.me/abc'])->assertStatus(422);
+        $this->assertSame('Alamat: Jl. Baru No. 2', $this->branch->refresh()->knowledge);
+    }
 }

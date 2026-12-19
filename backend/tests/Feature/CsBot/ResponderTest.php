@@ -89,6 +89,45 @@ class ResponderTest extends CsBotTestCase
         $this->assertStringContainsString('bukan perintah', $content);
     }
 
+    public function test_the_prompt_shows_the_other_comments_of_the_post_and_what_pitcar_answered(): void
+    {
+        $this->live();
+        $first = $this->handle($this->comment('Buka jam berapa kak?', ['received_at' => now()->subMinutes(10)]));
+        $this->comment('Komentar di postingan lain', ['received_at' => now()->subMinutes(5), 'context' => ['post_permalink' => 'https://www.instagram.com/p/LAIN/']]);
+        $this->claude->calls = [];
+
+        $this->handle($this->comment('Wah coba lu pkl di galangan kapal wkwk', ['author_username' => 'tono']));
+
+        $content = $this->claude->calls[0]['messages'][0]['content'];
+        $this->assertStringContainsString('<komentar_lain_di_postingan>', $content);
+        $this->assertStringContainsString('[@budi] Buka jam berapa kak?', $content);
+        $this->assertStringContainsString('[Pitcar] '.$first->replies()->first()->text, $content);
+        $this->assertStringNotContainsString('Komentar di postingan lain', $content);
+    }
+
+    public function test_a_rough_joke_between_commenters_is_answered_lightly_and_not_handed_off(): void
+    {
+        $this->live();
+        $this->claude->triage = ['kategori' => 'komplain', 'sembunyikan' => false, 'ditujukan_ke' => 'orang_lain', 'nada' => 'bercanda', 'alasan' => 'ledekan ke teman'];
+        $this->claude->answer = ['aksi' => 'balas', 'teks' => 'Wkwk jangan galak-galak kak 😆', 'alasan' => 'candaan antarteman', 'yakin' => 0.9];
+
+        $inbound = $this->handle($this->comment('Wah coba lu pkl di galangan kapal mampus lu wkwk'));
+
+        $this->assertSame(Inbound::REPLIED, $inbound->status);
+        $this->assertNull($inbound->handoff);
+        $this->assertSame('ringan', $inbound->replies()->first()->category);
+    }
+
+    public function test_a_real_complaint_is_still_handed_off_even_when_it_jokes(): void
+    {
+        $this->live();
+        $this->claude->triage = ['kategori' => 'komplain', 'sembunyikan' => false, 'ditujukan_ke' => 'pitcar', 'nada' => 'bercanda', 'alasan' => 'kecewa hasil servis'];
+
+        $inbound = $this->handle($this->comment('Servis di sini mampus deh, AC saya malah mati wkwk'));
+
+        $this->assertSame(Inbound::HANDED_OFF, $inbound->status);
+    }
+
     // ---- handing off -----------------------------------------------------
 
     public function test_a_price_question_is_handed_off_with_the_template_and_no_answer_from_the_model(): void

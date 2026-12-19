@@ -15,13 +15,28 @@ class DeskController
 
     public function settings(): JsonResponse
     {
-        return response()->json(['enabled' => Settings::enabled()]);
+        return response()->json([
+            'enabled' => Settings::enabled(),
+            'style' => Settings::style(),
+            'style_is_default' => Settings::style() === Settings::DEFAULT_STYLE,
+        ]);
     }
 
+    /** An empty style goes back to the built-in one. */
     public function updateSettings(Request $request): JsonResponse
     {
-        $data = $request->validate(['enabled' => ['required', 'boolean']]);
-        Settings::put('enabled', $data['enabled'] ? '1' : '0');
+        $data = $request->validate([
+            'enabled' => ['sometimes', 'boolean'],
+            'style' => ['sometimes', 'nullable', 'string', 'max:12000'],
+        ]);
+
+        if (array_key_exists('enabled', $data)) {
+            Settings::put('enabled', $data['enabled'] ? '1' : '0');
+        }
+
+        if (array_key_exists('style', $data)) {
+            Settings::put('style', filled($data['style']) ? trim($data['style']) : null);
+        }
 
         return $this->settings();
     }
@@ -40,6 +55,8 @@ class DeskController
         $data = $request->validate([
             'is_active' => ['sometimes', 'boolean'],
             'mode' => ['sometimes', Rule::in([Branch::DRAFT, Branch::LIVE])],
+            'knowledge' => ['sometimes', 'nullable', 'string', 'max:20000'],
+            'cs_whatsapp' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^[0-9+ ]*$/'],
         ]);
         $branch = $this->branchOf($request, $slug);
         $branch->update($data);

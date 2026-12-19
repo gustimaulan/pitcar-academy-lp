@@ -68,3 +68,9 @@ CS membaca dan membalas pesan dari aplikasi CS Bot di Sokasistem. Mesin bot teta
 Balasan CS tidak diperiksa ReplyGuard (orangnya yang bertanggung jawab), tidak memakan jatah 30 balasan per jam milik bot, dan tercatat dengan nama pengirimnya. Balasan bot yang ditolak platform bisa ditutup CS tanpa membalas (`skipped`, alasan `ditutup_cs`).
 
 Slug cabang di sini harus sama dengan yang dipakai Odoo: `purwokerto`, `purbalingga`, `tegal`, `batam`, `cilacap`, `accessories` (bawaan dari nama database), atau isi System Parameter `pitcar.csbot.branch` di database cabangnya.
+
+### Knowledge, gaya bahasa, dan konteks (19 Des 2026)
+
+- `PATCH /api/csbot/v1/branches/{slug}` juga menerima `knowledge` dan `cs_whatsapp`; `PATCH /settings` menerima `style` (kosong = kembali ke gaya bawaan). Keduanya diubah dari Pengaturan bot di Sokasistem.
+- Untuk komentar, prompt memuat sampai delapan komentar lain di postingan yang sama beserta jawaban Pitcar (`<komentar_lain_di_postingan>`), diambil dari tabel sendiri tanpa panggilan baru ke Tebar.
+- Triase mengisi `ditujukan_ke` (pitcar, orang_lain, konten) dan `nada` (serius, bercanda). Komplain yang bercanda dan tidak ditujukan ke Pitcar diperlakukan sebagai pesan ringan; komplain ke Pitcar tetap dioper ke CS.
