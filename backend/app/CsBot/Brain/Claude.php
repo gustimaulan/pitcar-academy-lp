@@ -14,7 +14,7 @@ use Anthropic\Core\Exceptions\PaymentRequiredException;
 use Anthropic\Core\Exceptions\PermissionDeniedException;
 use Anthropic\Core\Exceptions\RateLimitException;
 use Anthropic\Core\Exceptions\ServiceUnavailableException;
-use Anthropic\Messages\TextBlock;
+use App\Services\Ai\StrictSchema;
 use RuntimeException;
 use Throwable;
 
@@ -55,21 +55,11 @@ class Claude
             system: [...$system, ['type' => 'text', 'text' => 'Jawab hanya dengan JSON sesuai skema. '.$tool['description']]],
             outputConfig: [
                 'effort' => $effort,
-                'format' => ['type' => 'json_schema', 'schema' => self::strict($tool['inputSchema'])],
+                'format' => ['type' => 'json_schema', 'schema' => StrictSchema::of($tool['inputSchema'])],
             ],
         );
 
-        $input = null;
-
-        if ($message->stopReason !== 'max_tokens') {
-            foreach ($message->content as $block) {
-                if ($block instanceof TextBlock) {
-                    $input = json_decode($block->text, true);
-                    $input = is_array($input) ? $input : null;
-                    break;
-                }
-            }
-        }
+        $input = $message->stopReason === 'max_tokens' ? null : StrictSchema::answer($message->content);
 
         return [
             'input' => $input,
@@ -81,32 +71,6 @@ class Claude
             ],
             'refused' => $message->stopReason === 'refusal',
         ];
-    }
-
-    /**
-     * A tool schema made fit for structured outputs: every object closed with
-     * additionalProperties false, and the number and length limits the API does not take removed.
-     *
-     * @param  array<string, mixed>  $schema
-     * @return array<string, mixed>
-     */
-    public static function strict(array $schema): array
-    {
-        unset($schema['minimum'], $schema['maximum'], $schema['exclusiveMinimum'], $schema['exclusiveMaximum'], $schema['multipleOf'], $schema['minLength'], $schema['maxLength']);
-
-        if (($schema['type'] ?? null) === 'object' || isset($schema['properties'])) {
-            $schema['additionalProperties'] = false;
-        }
-
-        if (is_array($schema['properties'] ?? null)) {
-            $schema['properties'] = array_map(fn ($property) => is_array($property) ? self::strict($property) : $property, $schema['properties']);
-        }
-
-        if (is_array($schema['items'] ?? null)) {
-            $schema['items'] = self::strict($schema['items']);
-        }
-
-        return $schema;
     }
 
     private function client(): Client

@@ -50,7 +50,7 @@ class PromptBuilder
     {
         return [
             'name' => self::TOOL,
-            'description' => 'Putuskan cara membalas pesan terakhir pelanggan. Selalu panggil alat ini; jangan menulis jawaban di luar alat.',
+            'description' => 'Putuskan cara membalas pesan terakhir pelanggan.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -220,7 +220,7 @@ Pitcar Academy juga punya pelatihan mekanik offline di bengkel (bukan kelas onli
 - Tidak harus lulusan SMK otomotif, usia minimal 17 tahun, sehat jasmani. Alat disediakan selama praktik.
 - Peserta yang lulus mendapat Sertifikat Kelulusan Pitcar Academy, bukan sertifikasi BNSP atau LSP. Tidak ada jaminan langsung diterima kerja.
 Yang TIDAK boleh kamu sebut: harga, diskon, tanggal mulai, lama program, jumlah jam, kuota, mess, atau cicilan. Itu ditentukan setelah konsultasi dengan konsultan pendidikan.
-Cara melayani: tanyakan nama, level yang diminati (Basic, Advanced, atau Professional), format yang diinginkan (Privat atau Semi Privat), serta kota dan ketersediaan waktu. Setelah datanya cukup (minimal nama dan level), panggil alat dengan handoff true, handoff_reason konsultasi_offline, dan isi summary dengan data itu.
+Cara melayani: tanyakan nama, level yang diminati (Basic, Advanced, atau Professional), format yang diinginkan (Privat atau Semi Privat), serta kota dan ketersediaan waktu. Setelah datanya cukup (minimal nama dan level), jawab dengan handoff true, handoff_reason konsultasi_offline, dan isi summary dengan data itu.
 TXT;
 
     private const RULES = <<<'TXT'
@@ -245,6 +245,6 @@ Gaya menulis:
 - Boleh satu emoji ringan, tidak wajib. Tidak perlu memperkenalkan diri berulang di tiap pesan.
 - Sebut harga dalam rupiah dengan titik ribuan, misalnya Rp149.000.
 
-Setiap kali, panggil alat balas_pelanggan dengan keputusanmu.
+Setiap kali, tulis keputusanmu sebagai JSON sesuai skema, tanpa teks lain.
 TXT;
 }
