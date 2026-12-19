@@ -106,7 +106,7 @@ class Prompt
 
     private function knowledge(Branch $branch): string
     {
-        $knowledge = trim((string) $branch->knowledge);
+        $knowledge = $branch->facts();
 
         return 'Cabang: '.$branch->name."\n\n".($knowledge === ''
             ? 'Knowledge cabang ini belum diisi. Kamu tidak tahu alamat, jam buka, layanan, atau promo cabang ini: oper semua pertanyaan tentang itu ke CS.'

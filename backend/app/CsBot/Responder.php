@@ -441,7 +441,8 @@ class Responder
     {
         $max = (int) config('csbot.max_replies_per_account_per_hour');
 
-        return $max > 0 && Reply::where('mode', 'live')->where('sent_at', '>=', now()->subHour())
+        // A person's own replies do not use up the bot's share.
+        return $max > 0 && Reply::where('mode', 'live')->where('action', '!=', Reply::MANUAL)->where('sent_at', '>=', now()->subHour())
             ->whereHas('inbound', fn ($q) => $q->where('account_id', $inbound->account_id))->count() >= $max;
     }
 

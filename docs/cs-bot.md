@@ -54,3 +54,17 @@ Knowledge ditahan sebelum terkirim, dan pesannya dioper ke CS.
   operan muncul di Pesan masuk dan di lonceng notifikasi admin.
 - **TikTok dan komentar Facebook.** Tool Tebar yang dipakai hanya menyebut Instagram, Threads, dan Messenger.
 - Laporan harian dan alert ke tim sysdev.
+
+## Dikelola dari Sokasistem
+
+CS membaca dan membalas pesan dari aplikasi CS Bot di Sokasistem. Mesin bot tetap di sini; Odoo (`pitcar_custom`, `models/csbot.py`) memanggil API di bawah dengan token server, jadi token tidak pernah sampai ke browser.
+
+- Alamat: `/api/csbot/v1`, header `Authorization: Bearer <CSBOT_DESK_TOKEN>`. Tanpa `CSBOT_DESK_TOKEN` di `.env`, API mati (503).
+- Setiap permintaan membawa `scope`: `*` untuk semua cabang, atau slug cabang dipisah koma. Tanpa `scope` tidak ada yang terlihat.
+- `GET inbound` (tab `perlu|draf|dibalas|semua`, `kind`, `q`, `before`), `GET inbound/{id}`, `POST inbound/{id}/reply`, `POST inbound/{id}/resolve`.
+- `GET branches`, `PATCH branches/{slug}` (mode, is_active), `GET/PATCH settings` (saklar utama).
+- `PUT branches/{slug}/knowledge`: daftar promo dan pengetahuan berstatus Tayang dari Info Produk & Promo. Kiriman baru menggantikan yang lama seluruhnya. Promo dipakai hanya di dalam masa berlakunya (WIB). Teks Knowledge di panel tetap dipakai sebagai tambahan.
+
+Balasan CS tidak diperiksa ReplyGuard (orangnya yang bertanggung jawab), tidak memakan jatah 30 balasan per jam milik bot, dan tercatat dengan nama pengirimnya. Balasan bot yang ditolak platform bisa ditutup CS tanpa membalas (`skipped`, alasan `ditutup_cs`).
+
+Slug cabang di sini harus sama dengan yang dipakai Odoo: `purwokerto`, `purbalingga`, `tegal`, `batam`, `cilacap`, `accessories` (bawaan dari nama database), atau isi System Parameter `pitcar.csbot.branch` di database cabangnya.
