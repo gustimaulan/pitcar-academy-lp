@@ -40,6 +40,9 @@ return [
         'dm' => [(int) env('CSBOT_DELAY_DM_MIN', 60), (int) env('CSBOT_DELAY_DM_MAX', 180)],
     ],
 
+    // Sokasistem (Odoo) reads and answers messages through /api/csbot/v1 with this token. Empty: the API is off.
+    'desk' => ['token' => env('CSBOT_DESK_TOKEN')],
+
     // A message older than this many days is left alone: a late answer in public looks odd. 0 = no limit.
     'max_age_days' => (int) env('CSBOT_MAX_AGE_DAYS', 3),
 

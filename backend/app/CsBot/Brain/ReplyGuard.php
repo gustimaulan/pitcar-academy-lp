@@ -64,7 +64,7 @@ class ReplyGuard
 
     public function factsKnown(string $text, Branch $branch): bool
     {
-        $knowledge = mb_strtolower((string) $branch->knowledge.' '.$branch->cs_whatsapp);
+        $knowledge = mb_strtolower($branch->facts().' '.$branch->cs_whatsapp);
 
         // Links, with or without a scheme (wa.me/..., pitcar.co.id).
         preg_match_all('~(?:https?://|www\.)[^\s<>"\')\]]+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|id|co|me|net|org|app|link|ly)(?:/[^\s<>"\')\]]*)?~iu', $text, $links);

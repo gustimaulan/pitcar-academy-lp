@@ -16,18 +16,22 @@ class Reply extends Model
 
     public const SEMBUNYIKAN = 'sembunyikan';
 
+    /** Written and sent by a person, from Sokasistem. */
+    public const MANUAL = 'manual';
+
     public const ACTION_LABELS = [
         self::BALAS => 'Balas',
         self::OPER => 'Oper ke CS',
         self::ABAIKAN => 'Abaikan',
         self::SEMBUNYIKAN => 'Sembunyikan',
+        self::MANUAL => 'Dibalas CS',
     ];
 
     protected $table = 'csbot_replies';
 
     protected $fillable = [
         'inbound_id', 'action', 'category', 'text', 'reason', 'confidence', 'model',
-        'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'mode', 'sent_at', 'error',
+        'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'mode', 'sent_at', 'error', 'sent_by',
     ];
 
     protected function casts(): array

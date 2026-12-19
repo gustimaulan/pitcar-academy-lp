@@ -21,7 +21,7 @@ class Handoff extends Model
 
     protected $table = 'csbot_handoffs';
 
-    protected $fillable = ['inbound_id', 'branch_id', 'reason', 'summary', 'resolved_at', 'resolved_by', 'wa_sent_at'];
+    protected $fillable = ['inbound_id', 'branch_id', 'reason', 'summary', 'resolved_at', 'resolved_by', 'resolved_by_name', 'wa_sent_at'];
 
     protected function casts(): array
     {
