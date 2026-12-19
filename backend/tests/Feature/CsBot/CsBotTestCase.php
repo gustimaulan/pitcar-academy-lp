@@ -260,6 +260,11 @@ class FakeCsClaude extends Claude
 
     public ?array $answer = ['aksi' => 'balas', 'teks' => 'Siap kak, Pitcar Purbalingga buka Senin sampai Sabtu ya 🙏', 'alasan' => 'tanya jam buka, ada di Knowledge', 'yakin' => 0.9];
 
+    /** @var array<string, ?array<string, mixed>> what a tool other than triage and answer returns, by tool name */
+    public array $drafts = [];
+
+    public bool $refuse = false;
+
     public function configured(): bool
     {
         return $this->on;
@@ -274,9 +279,9 @@ class FakeCsClaude extends Claude
         }
 
         return [
-            'input' => $tool['name'] === 'triase' ? $this->triage : $this->answer,
+            'input' => array_key_exists($tool['name'], $this->drafts) ? $this->drafts[$tool['name']] : ($tool['name'] === 'triase' ? $this->triage : $this->answer),
             'usage' => ['input_tokens' => 400, 'output_tokens' => 30, 'cache_read_tokens' => 1000, 'cache_write_tokens' => 0],
-            'refused' => false,
+            'refused' => $this->refuse,
         ];
     }
 }

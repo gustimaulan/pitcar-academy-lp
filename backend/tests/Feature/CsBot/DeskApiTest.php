@@ -242,4 +242,62 @@ class DeskApiTest extends CsBotTestCase
         $this->api('PATCH', 'branches/purbalingga', ['scope' => '*', 'cs_whatsapp' => 'wa.me/abc'])->assertStatus(422);
         $this->assertSame('Alamat: Jl. Baru No. 2', $this->branch->refresh()->knowledge);
     }
+
+    public function test_rough_notes_become_a_knowledge_draft_that_is_not_saved(): void
+    {
+        $this->branch->update(['knowledge' => 'Alamat: Jl. Lama No. 1']);
+        $this->claude->drafts['tulis_knowledge'] = ['knowledge' => " Alamat:\nJl. Lama No. 1\n\nJam buka:\nSetiap hari 08.00 sampai 17.00 ", 'catatan' => 'Nomor WA belum ada.'];
+
+        $this->api('POST', 'branches/purbalingga/knowledge/draft', ['scope' => 'purbalingga', 'notes' => 'buka tiap hari jam 8 sampai 5', 'current' => 'Alamat: Jl. Lama No. 1'])
+            ->assertOk()->assertJsonPath('knowledge', "Alamat:\nJl. Lama No. 1\n\nJam buka:\nSetiap hari 08.00 sampai 17.00")->assertJsonPath('note', 'Nomor WA belum ada.');
+
+        $call = end($this->claude->calls);
+        $this->assertSame(config('csbot.models.draft'), $call['model']);
+        $this->assertStringContainsString($this->branch->name, $call['system'][0]['text']);
+        $this->assertStringContainsString('buka tiap hari jam 8 sampai 5', $call['messages'][0]['content']);
+        $this->assertStringContainsString('Jl. Lama No. 1', $call['messages'][0]['content']);
+        $this->assertSame('Alamat: Jl. Lama No. 1', $this->branch->refresh()->knowledge);
+
+        $this->api('POST', 'branches/purbalingga/knowledge/draft', ['scope' => 'tegal', 'notes' => 'x'])->assertNotFound();
+        $this->api('POST', 'branches/purbalingga/knowledge/draft', ['scope' => '*'])->assertStatus(422);
+    }
+
+    public function test_pasted_promo_text_becomes_items_and_bad_rows_are_dropped(): void
+    {
+        $this->claude->drafts['daftar_butir'] = ['catatan' => '', 'items' => [
+            ['kind' => 'promo', 'name' => ' Tune Up Gurah ', 'content' => 'Tune up dan gurah mesin.', 'price' => 'Rp 149.000', 'start' => '2026-12-01', 'end' => '2026-12-31'],
+            ['kind' => 'promo', 'name' => 'Ganti Oli', 'content' => 'Gratis cek 20 titik.', 'price' => '', 'start' => 'Desember', 'end' => null],
+            ['kind' => 'knowledge', 'name' => 'Bisa bayar pakai QRIS?', 'content' => 'Bisa.', 'price' => 'Rp 1', 'start' => '2026-12-01', 'end' => null],
+            ['kind' => 'promo', 'name' => '', 'content' => 'tanpa nama', 'price' => null, 'start' => null, 'end' => null],
+            'bukan baris',
+        ]];
+
+        $items = $this->api('POST', 'drafts/items', ['text' => 'PROMO DESEMBER Tune Up Gurah 149rb', 'today' => '2026-12-19', 'branch' => 'Pitcar Tegal'])
+            ->assertOk()->assertJsonCount(3, 'items')->json('items');
+
+        $this->assertSame(['kind' => 'promo', 'name' => 'Tune Up Gurah', 'content' => 'Tune up dan gurah mesin.', 'price' => 'Rp 149.000', 'start' => '2026-12-01', 'end' => '2026-12-31'], $items[0]);
+        $this->assertSame([null, null, null], [$items[1]['price'], $items[1]['start'], $items[1]['end']]);
+        $this->assertSame(['knowledge', null, null], [$items[2]['kind'], $items[2]['price'], $items[2]['start']]);
+
+        $call = end($this->claude->calls);
+        $this->assertStringContainsString('cabang Pitcar Tegal', $call['system'][0]['text']);
+        $this->assertStringContainsString('2026-12-19', $call['system'][0]['text']);
+        $this->assertSame(['promo', 'knowledge'], $call['tool']['inputSchema']['properties']['items']['items']['properties']['kind']['enum']);
+
+        $this->api('POST', 'drafts/items', ['text' => 'x', 'kind' => 'promo'])->assertOk()->assertJsonCount(2, 'items');
+        $this->api('POST', 'drafts/items', ['text' => ''])->assertStatus(422);
+    }
+
+    public function test_a_draft_says_why_when_the_model_is_off_down_or_refuses(): void
+    {
+        $this->claude->refuse = true;
+        $this->api('POST', 'drafts/items', ['text' => 'promo'])->assertStatus(422)->assertJsonPath('reason', 'invalid');
+
+        $this->claude->refuse = false;
+        $this->claude->fail = true;
+        $this->api('POST', 'drafts/items', ['text' => 'promo'])->assertStatus(503)->assertJsonPath('reason', 'ai_down');
+
+        $this->claude->on = false;
+        $this->api('POST', 'branches/purbalingga/knowledge/draft', ['scope' => '*', 'notes' => 'x'])->assertStatus(503)->assertJsonPath('reason', 'ai_off');
+    }
 }
