@@ -178,6 +178,8 @@ class Desk
             'is_active' => $branch->is_active,
             'mode' => $branch->mode,
             'has_facts' => $branch->facts() !== '',
+            'knowledge' => (string) $branch->knowledge,
+            'cs_whatsapp' => (string) $branch->cs_whatsapp,
             'shared_items' => count((array) $branch->shared_knowledge),
             'shared_at' => $branch->shared_knowledge_at?->toIso8601String(),
             'open' => Handoff::where('branch_id', $branch->id)->whereNull('resolved_at')->count(),

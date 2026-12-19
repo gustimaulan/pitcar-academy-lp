@@ -253,6 +253,12 @@ class Responder
             return;
         }
 
+        // A rough joke between commenters is not a grievance against the workshop: it gets a light answer, not a handoff.
+        if ($category === 'komplain' && ($triage['input']['nada'] ?? null) === 'bercanda' && in_array($triage['input']['ditujukan_ke'] ?? null, ['orang_lain', 'konten'], true)) {
+            $category = 'ringan';
+            $base['category'] = $category;
+        }
+
         if ($category === 'spam') {
             $hide = $inbound->isComment() && filter_var($triage['input']['sembunyikan'] ?? false, FILTER_VALIDATE_BOOLEAN);
             $this->record($inbound, $hide ? Reply::SEMBUNYIKAN : Reply::ABAIKAN, ['reason' => $why, ...$base], $usage, $text);
