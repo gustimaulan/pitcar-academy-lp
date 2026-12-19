@@ -74,3 +74,17 @@ Slug cabang di sini harus sama dengan yang dipakai Odoo: `purwokerto`, `purbalin
 - `PATCH /api/csbot/v1/branches/{slug}` juga menerima `knowledge` dan `cs_whatsapp`; `PATCH /settings` menerima `style` (kosong = kembali ke gaya bawaan). Keduanya diubah dari Pengaturan bot di Sokasistem.
 - Untuk komentar, prompt memuat sampai delapan komentar lain di postingan yang sama beserta jawaban Pitcar (`<komentar_lain_di_postingan>`), diambil dari tabel sendiri tanpa panggilan baru ke Tebar.
 - Triase mengisi `ditujukan_ke` (pitcar, orang_lain, konten) dan `nada` (serius, bercanda). Komplain yang bercanda dan tidak ditujukan ke Pitcar diperlakukan sebagai pesan ringan; komplain ke Pitcar tetap dioper ke CS.
+
+## Draf dengan AI dari Sokasistem (19 Des 2026)
+
+Dua endpoint desk memakai kunci bot untuk menulis draf. Tidak ada yang disimpan di sini; orangnya
+memeriksa dulu di Sokasistem, lalu Sokasistem yang menyimpan.
+
+- `POST /api/csbot/v1/branches/{slug}/knowledge/draft` (`scope`, `notes`, `current`): catatan mentah
+  dan Knowledge di layar dirapikan menjadi satu teks Knowledge. Jawaban: `knowledge`, `note`.
+- `POST /api/csbot/v1/drafts/items` (`text`, `kind` opsional, `today`, `branch`): teks flyer atau
+  caption dipecah menjadi butir promo dan pengetahuan, paling banyak 40. Jawaban: `items`, `note`.
+  Harga dan tanggal yang tidak tertulis dikembalikan kosong, bukan ditebak.
+
+Keduanya dibatasi 20 panggilan per menit dan memakai model `CSBOT_MODEL_DRAFT`
+(bawaan `claude-sonnet-5-5`). Kode: `app/CsBot/Desk/Drafter.php`.

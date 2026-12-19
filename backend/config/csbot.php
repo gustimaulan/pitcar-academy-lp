@@ -19,6 +19,8 @@ return [
         'triage' => env('CSBOT_MODEL_TRIAGE') ?: 'claude-haiku-5-5',
         'answer' => env('CSBOT_MODEL_ANSWER') ?: 'claude-haiku-5-5',
         'technical' => env('CSBOT_MODEL_TECHNICAL') ?: 'claude-sonnet-5-5',
+        // Drafts of Knowledge and promo items a person asks for from Sokasistem.
+        'draft' => env('CSBOT_MODEL_DRAFT') ?: 'claude-sonnet-5-5',
     ],
 
     // One key for "Semua workspace" with "Izinkan menulis", from the Tebar dashboard.

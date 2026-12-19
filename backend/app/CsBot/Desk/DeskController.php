@@ -11,7 +11,7 @@ use Illuminate\Validation\Rule;
 
 class DeskController
 {
-    public function __construct(private Desk $desk) {}
+    public function __construct(private Desk $desk, private Drafter $drafter) {}
 
     public function settings(): JsonResponse
     {
@@ -80,6 +80,34 @@ class DeskController
         $branch->update(['shared_knowledge' => array_values($data['items']), 'shared_knowledge_at' => now()]);
 
         return response()->json($this->desk->branch($branch));
+    }
+
+    /** Rough notes, and the Knowledge the person has on screen, become a tidy draft. Nothing is saved. */
+    public function draftKnowledge(Request $request, string $slug): JsonResponse
+    {
+        $data = $request->validate([
+            'notes' => ['nullable', 'string', 'max:12000', 'required_without:current'],
+            'current' => ['nullable', 'string', 'max:20000', 'required_without:notes'],
+        ]);
+        $branch = $this->branchOf($request, $slug);
+
+        return $this->guarded(fn () => $this->drafter->knowledge($branch, trim($data['notes'] ?? ''), trim($data['current'] ?? '')));
+    }
+
+    /** Pasted promo text becomes items for Sokasistem to show; it saves the ones the person keeps. */
+    public function draftItems(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'text' => ['required', 'string', 'max:12000'],
+            'kind' => ['nullable', Rule::in(['promo', 'knowledge'])],
+            'today' => ['nullable', 'date_format:Y-m-d'],
+            'branch' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        return $this->guarded(fn () => $this->drafter->items(
+            trim($data['text']), $data['kind'] ?? null, $data['today'] ?? now('Asia/Jakarta')->toDateString(),
+            filled($data['branch'] ?? null) ? ' cabang '.trim($data['branch']) : '',
+        ));
     }
 
     public function inbox(Request $request): JsonResponse
