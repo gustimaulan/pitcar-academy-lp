@@ -166,7 +166,7 @@ class Drafter
         } catch (Throwable $e) {
             report($e);
 
-            throw new DeskError('AI sedang tidak bisa dihubungi. Coba lagi sebentar.', 503, 'ai_down');
+            throw new DeskError(Claude::failure($e), 503, 'ai_down');
         }
 
         if ($result['refused'] || ! is_array($result['input'])) {

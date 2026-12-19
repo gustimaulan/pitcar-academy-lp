@@ -3,8 +3,20 @@
 namespace App\CsBot\Brain;
 
 use Anthropic\Client;
+use Anthropic\Core\Exceptions\APIConnectionException;
+use Anthropic\Core\Exceptions\APITimeoutException;
+use Anthropic\Core\Exceptions\AuthenticationException;
+use Anthropic\Core\Exceptions\BadRequestException;
+use Anthropic\Core\Exceptions\InternalServerException;
+use Anthropic\Core\Exceptions\NotFoundException;
+use Anthropic\Core\Exceptions\OverloadedException;
+use Anthropic\Core\Exceptions\PaymentRequiredException;
+use Anthropic\Core\Exceptions\PermissionDeniedException;
+use Anthropic\Core\Exceptions\RateLimitException;
+use Anthropic\Core\Exceptions\ServiceUnavailableException;
 use Anthropic\Messages\ToolUseBlock;
 use RuntimeException;
+use Throwable;
 
 /**
  * The CS bot's own door to the Claude API, with its own key
@@ -73,5 +85,26 @@ class Claude
             baseUrl: config('csbot.anthropic.base_url') ?: null,
             requestOptions: ['timeout' => 60],
         );
+    }
+
+    /**
+     * Why a call to the model failed, in words a manager can act on. Shown on the desk, so it
+     * names the cause (key, model, quota, timeout) and never the key or the request itself.
+     */
+    public static function failure(Throwable $e): string
+    {
+        $because = match (true) {
+            $e instanceof AuthenticationException, $e instanceof PermissionDeniedException => 'kunci API AI di server bot ditolak',
+            $e instanceof NotFoundException => 'model yang dipilih tidak tersedia di layanan AI; pilih model lain di Model & batas',
+            $e instanceof PaymentRequiredException => 'saldo atau batas belanja layanan AI habis',
+            $e instanceof RateLimitException => 'batas pemakaian AI per menit tercapai; coba lagi beberapa menit lagi',
+            $e instanceof OverloadedException, $e instanceof ServiceUnavailableException, $e instanceof InternalServerException => 'layanan AI sedang penuh atau bermasalah; coba lagi sebentar',
+            $e instanceof APITimeoutException => 'AI terlalu lama menjawab; coba lagi sebentar',
+            $e instanceof APIConnectionException => 'server bot tidak bisa menghubungi layanan AI',
+            $e instanceof BadRequestException => 'permintaan ke AI ditolak: '.str($e->getMessage())->squish()->limit(160),
+            default => 'galat '.class_basename($e),
+        };
+
+        return 'AI tidak bisa dipakai: '.$because.'.';
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\CsBot\Desk;
 
+use App\CsBot\Brain\Claude;
 use App\CsBot\Brain\Decider;
 use App\CsBot\Brain\ReplyGuard;
 use App\CsBot\Content;
@@ -145,7 +146,7 @@ class Desk
             } catch (TebarError $e) {
                 Log::warning('csbot.desk_send_failed', ['inbound' => $inbound->id, 'error' => $e->getMessage()]);
 
-                throw new DeskError('Balasan tidak terkirim. '.$this->why($inbound, $e), 502, 'send_failed');
+                throw new DeskError('Balasan tidak terkirim. '.$this->why($inbound, $e), 503, 'send_failed');
             }
 
             $inbound->replies()->create([
@@ -255,9 +256,10 @@ class Desk
         try {
             $result = $this->decider->decide($inbound, $text, $inbound->isComment() ? [] : $history, filled($data['style'] ?? null) ? (string) $data['style'] : null);
         } catch (Throwable $e) {
-            Log::warning('csbot.test_failed', ['error' => $e->getMessage()]);
+            Log::warning('csbot.test_failed', ['error' => $e->getMessage(), 'class' => $e::class]);
 
-            throw new DeskError('AI sedang tidak bisa dihubungi. Coba lagi sebentar.', 502, 'ai_error');
+            // 503, not 502: Cloudflare replaces a 502 or 504 from the origin with its own page and the message is lost.
+            throw new DeskError(Claude::failure($e), 503, 'ai_error');
         }
 
         $decision = $result['decision'];
@@ -353,7 +355,7 @@ class Desk
         } catch (Throwable $e) {
             Log::warning('csbot.posts_failed', ['branch' => $branch->slug, 'error' => $e->getMessage()]);
 
-            throw new DeskError('Postingan cabang tidak bisa dibaca dari Tebar sekarang. Coba lagi sebentar.', 502, 'tebar_error');
+            throw new DeskError('Postingan cabang tidak bisa dibaca dari Tebar sekarang. Coba lagi sebentar.', 503, 'tebar_error');
         }
     }
 
