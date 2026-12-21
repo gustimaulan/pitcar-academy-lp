@@ -14,22 +14,46 @@ use Anthropic\Core\Exceptions\PaymentRequiredException;
 use Anthropic\Core\Exceptions\PermissionDeniedException;
 use Anthropic\Core\Exceptions\RateLimitException;
 use Anthropic\Core\Exceptions\ServiceUnavailableException;
+use App\CsBot\Settings;
 use App\Services\Ai\StrictSchema;
+use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Throwable;
 
 /**
- * The CS bot's own door to the Claude API, with its own key
- * (CSBOT_ANTHROPIC_API_KEY), so its cost never mixes with the Academy AI.
+ * The CS bot's own door to the Claude API, with its own key (saved from the desk,
+ * else CSBOT_ANTHROPIC_API_KEY), so its cost never mixes with the Academy AI.
  * Tests swap this class for a fake.
  */
 class Claude
 {
     private ?Client $client = null;
 
+    private string $clientKey = '';
+
     public function configured(): bool
     {
-        return filled(config('csbot.anthropic.key'));
+        return filled(Settings::anthropicKey());
+    }
+
+    /**
+     * Asks Anthropic whether a key works before it is saved: null when it does, else why not.
+     * A network failure is not the key's fault, so it says so instead of rejecting the key.
+     */
+    public function checkKey(string $key): ?string
+    {
+        try {
+            $response = Http::withHeaders(['x-api-key' => $key, 'anthropic-version' => '2023-06-01'])
+                ->timeout(15)->get(rtrim(config('csbot.anthropic.base_url') ?: 'https://api.anthropic.com', '/').'/v1/models', ['limit' => 1]);
+        } catch (Throwable) {
+            return 'Server bot tidak bisa menghubungi Anthropic untuk memeriksa kunci. Coba lagi sebentar.';
+        }
+
+        return match (true) {
+            $response->successful() => null,
+            in_array($response->status(), [401, 403], true) => 'Kunci ditolak Anthropic: salah, sudah dicabut, atau kedaluwarsa.',
+            default => 'Anthropic belum bisa memeriksa kunci (status '.$response->status().'). Coba lagi sebentar.',
+        };
     }
 
     /**
@@ -75,12 +99,20 @@ class Claude
 
     private function client(): Client
     {
-        if (! $this->configured()) {
-            throw new RuntimeException('CSBOT_ANTHROPIC_API_KEY belum diisi.');
+        $key = Settings::anthropicKey();
+
+        if ($key === '') {
+            throw new RuntimeException('Kunci API AI bot sosmed belum diisi.');
+        }
+
+        // A worker outlives a key change from the desk, so the client follows the current key.
+        if ($this->client === null || $this->clientKey !== $key) {
+            $this->clientKey = $key;
+            $this->client = null;
         }
 
         return $this->client ??= new Client(
-            apiKey: (string) config('csbot.anthropic.key'),
+            apiKey: $key,
             baseUrl: config('csbot.anthropic.base_url') ?: null,
             requestOptions: ['timeout' => 60],
         );
@@ -93,7 +125,7 @@ class Claude
     public static function failure(Throwable $e): string
     {
         $because = match (true) {
-            $e instanceof AuthenticationException, $e instanceof PermissionDeniedException => 'kunci API AI di server bot ditolak',
+            $e instanceof AuthenticationException, $e instanceof PermissionDeniedException => 'kunci API AI bot ditolak (salah atau kedaluwarsa); ganti di Sokasistem, Asisten AI > Sosmed > Gaya, model & kunci',
             $e instanceof NotFoundException => 'model yang dipilih tidak tersedia di layanan AI; pilih model lain di Model & batas',
             $e instanceof PaymentRequiredException => 'saldo atau batas belanja layanan AI habis',
             $e instanceof RateLimitException => 'batas pemakaian AI per menit tercapai; coba lagi beberapa menit lagi',

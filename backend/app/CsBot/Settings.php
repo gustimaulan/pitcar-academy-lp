@@ -77,6 +77,39 @@ class Settings
         return array_values(array_unique(array_filter([...(array) config('csbot.model_options'), ...array_values((array) config('csbot.models'))])));
     }
 
+    /** The Anthropic key the bot uses: the one saved from the desk wins over CSBOT_ANTHROPIC_API_KEY. */
+    public static function anthropicKey(): string
+    {
+        return (string) (AppSetting::secret('csbot.anthropic_key') ?: config('csbot.anthropic.key'));
+    }
+
+    /**
+     * What the desk may know about the key: never the key itself, only its last four characters.
+     *
+     * @return array{set: bool, source: ?string, tail: ?string, by: ?string, at: ?string}
+     */
+    public static function anthropicKeyInfo(): array
+    {
+        $saved = (string) AppSetting::secret('csbot.anthropic_key');
+        $key = self::anthropicKey();
+
+        return [
+            'set' => $key !== '',
+            'source' => $saved !== '' ? 'panel' : ($key !== '' ? 'env' : null),
+            'tail' => $key !== '' ? substr($key, -4) : null,
+            'by' => $saved !== '' ? AppSetting::get('csbot.anthropic_key_by') : null,
+            'at' => $saved !== '' ? AppSetting::get('csbot.anthropic_key_at') : null,
+        ];
+    }
+
+    /** An empty key removes the saved one, so the bot goes back to the key in .env. */
+    public static function putAnthropicKey(string $key, string $actor): void
+    {
+        AppSetting::putSecret('csbot.anthropic_key', $key);
+        self::put('anthropic_key_by', $key === '' ? null : $actor);
+        self::put('anthropic_key_at', $key === '' ? null : now()->toIso8601String());
+    }
+
     /** A reply goes out only when the model is at least this sure of it. */
     public static function minConfidence(): float
     {
