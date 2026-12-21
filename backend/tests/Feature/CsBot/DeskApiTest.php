@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\CsBot;
 
+use App\CsBot\Brain\Claude;
 use App\CsBot\Brain\Prompt;
 use App\CsBot\Brain\ReplyGuard;
 use App\CsBot\Models\Branch;
@@ -11,6 +12,8 @@ use App\CsBot\Models\Reply;
 use App\CsBot\Responder;
 use App\CsBot\Settings;
 use App\CsBot\Tebar\TebarError;
+use App\Models\AppSetting;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 
 class DeskApiTest extends CsBotTestCase
@@ -317,6 +320,40 @@ class DeskApiTest extends CsBotTestCase
         $this->api('PATCH', 'settings', ['models' => ['answer' => 'gpt-entah']])->assertStatus(422);
         $this->api('PATCH', 'settings', ['min_confidence' => 0.2])->assertStatus(422);
         $this->assertSame('claude-sonnet-5-5', Settings::model('answer'));
+    }
+
+    public function test_the_ai_key_is_checked_with_anthropic_saved_encrypted_and_never_sent_back(): void
+    {
+        config(['csbot.anthropic.key' => 'sk-ant-env-key-lama-0000']);
+        $this->api('GET', 'settings')->assertOk()
+            ->assertJsonPath('ai_key.source', 'env')->assertJsonPath('ai_key.tail', '0000');
+
+        Http::fake(fn ($r) => str_contains($r->header('x-api-key')[0] ?? '', 'ditolak')
+            ? Http::response(['error' => ['type' => 'authentication_error']], 401)
+            : Http::response(['data' => []], 200));
+        $this->api('PUT', 'settings/ai-key', ['key' => 'sk-ant-ditolak-1234567890', 'actor' => 'Rina (Pitcar Group)'])
+            ->assertStatus(422)->assertJsonPath('reason', 'key_rejected');
+        $this->api('PUT', 'settings/ai-key', ['key' => 'bukan kunci', 'actor' => 'Rina'])->assertStatus(422);
+        $this->assertSame('sk-ant-env-key-lama-0000', Settings::anthropicKey());
+
+        $res = $this->api('PUT', 'settings/ai-key', ['key' => 'sk-ant-kunci-baru-abcd9876', 'actor' => 'Rina (Pitcar Group)'])->assertOk()
+            ->assertJsonPath('ai_key.source', 'panel')->assertJsonPath('ai_key.tail', '9876')->assertJsonPath('ai_key.by', 'Rina (Pitcar Group)');
+        $this->assertStringNotContainsString('sk-ant-kunci-baru', $res->getContent());
+        $this->assertSame('sk-ant-kunci-baru-abcd9876', Settings::anthropicKey());
+        $this->assertStringNotContainsString('sk-ant-kunci-baru', (string) AppSetting::get('csbot.anthropic_key'));
+        Http::assertSent(fn ($r) => $r->hasHeader('x-api-key', 'sk-ant-kunci-baru-abcd9876') && str_contains($r->url(), '/v1/models'));
+
+        $this->api('PUT', 'settings/ai-key', ['key' => '', 'actor' => 'Rina'])->assertOk()->assertJsonPath('ai_key.source', 'env');
+        $this->assertSame('sk-ant-env-key-lama-0000', Settings::anthropicKey());
+    }
+
+    public function test_the_bot_uses_the_saved_key_over_the_env_key(): void
+    {
+        config(['csbot.anthropic.key' => null]);
+        $this->assertFalse((new Claude)->configured());
+
+        Settings::putAnthropicKey('sk-ant-dari-sokasistem-1111', 'Rina');
+        $this->assertTrue((new Claude)->configured());
     }
 
     public function test_a_try_out_shows_what_the_bot_would_do_and_stores_and_sends_nothing(): void

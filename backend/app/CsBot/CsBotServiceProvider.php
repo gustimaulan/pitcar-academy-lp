@@ -31,6 +31,7 @@ class CsBotServiceProvider extends ServiceProvider
         Route::prefix('api/csbot/v1')->middleware(['api', 'throttle:240,1', DeskToken::class])->group(function () {
             Route::get('settings', [DeskController::class, 'settings']);
             Route::patch('settings', [DeskController::class, 'updateSettings']);
+            Route::put('settings/ai-key', [DeskController::class, 'updateAiKey'])->middleware('throttle:10,1');
             Route::get('branches', [DeskController::class, 'branches']);
             Route::patch('branches/{slug}', [DeskController::class, 'updateBranch']);
             Route::put('branches/{slug}/knowledge', [DeskController::class, 'knowledge']);

@@ -2,6 +2,7 @@
 
 namespace App\CsBot\Desk;
 
+use App\CsBot\Brain\Claude;
 use App\CsBot\Models\Branch;
 use App\CsBot\Models\Inbound;
 use App\CsBot\Settings;
@@ -22,7 +23,31 @@ class DeskController
             'models' => Settings::models(),
             'model_options' => Settings::modelOptions(),
             'min_confidence' => Settings::minConfidence(),
+            'ai_key' => Settings::anthropicKeyInfo(),
         ]);
+    }
+
+    /** Saves the bot's Anthropic key after Anthropic accepts it; an empty key goes back to .env. */
+    public function updateAiKey(Request $request, Claude $claude): JsonResponse
+    {
+        $data = $request->validate([
+            'key' => ['present', 'nullable', 'string', 'max:300'],
+            'actor' => ['required', 'string', 'max:120'],
+        ]);
+        $key = trim((string) $data['key']);
+
+        if ($key !== '') {
+            if (preg_match('/\s/', $key) || strlen($key) < 20) {
+                return response()->json(['message' => 'Itu bukan kunci API Anthropic. Salin ulang dari Claude Console.', 'reason' => 'invalid'], 422);
+            }
+            if ($why = $claude->checkKey($key)) {
+                return response()->json(['message' => $why, 'reason' => 'key_rejected'], 422);
+            }
+        }
+
+        Settings::putAnthropicKey($key, $data['actor']);
+
+        return $this->settings();
     }
 
     /** An empty style goes back to the built-in one. */

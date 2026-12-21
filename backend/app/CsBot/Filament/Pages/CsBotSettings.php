@@ -117,7 +117,7 @@ class CsBotSettings extends Page
         $active = Branch::where('is_active', true)->count();
         $live = Branch::where('is_active', true)->where('mode', Branch::LIVE)->count();
 
-        return ($missing === [] ? 'Kunci Tebar dan Anthropic sudah terisi.' : 'Belum diisi di .env server: '.implode(', ', $missing).'.')
+        return ($missing === [] ? 'Kunci Tebar dan Anthropic sudah terisi.' : 'Belum diisi: '.implode(', ', $missing).' (kunci Anthropic juga bisa diisi dari Sokasistem).')
             .' Cabang aktif: '.$active.' ('.$live.' live, '.($active - $live).' draf).';
     }
 }
