@@ -2,91 +2,12 @@ name: Deploy to VPS
 on:
   push:
     branches: [main]
-  # Manual run from the Actions tab. The backend job runs first and the
-  # frontend job needs it, so the API and its migrations land before the
-  # landing page that calls them; a backend failure stops the deploy.
+  # Manual run from the Actions tab: lets the backend go live first when a
+  # release needs it (merge with [skip ci], deploy the API, then run this).
   workflow_dispatch:
 
 jobs:
-  backend:
-    name: Deploy backend (Laravel)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Deploy backend over SSH
-        uses: appleboy/ssh-action@master
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.SSH_KEY }}
-          script: |
-            set -e
-
-            # Discover the backend checkout. The absolute path on the VPS is
-            # not recorded anywhere, so look for backend/artisan under the
-            # usual roots and refuse to guess: zero or multiple matches stop
-            # the deploy before anything on the server is changed.
-            candidates="$(
-              {
-                find /var/www -maxdepth 4 -type f -name artisan -path '*/backend/artisan' 2>/dev/null || true
-                find "$HOME" -maxdepth 4 -type f -name artisan -path '*/backend/artisan' 2>/dev/null || true
-              } | sort -u
-            )"
-            count="$(printf '%s\n' "$candidates" | grep -c . || true)"
-            if [ "$count" != "1" ]; then
-              echo "Expected exactly one backend/artisan, found $count:"
-              printf '%s\n' "$candidates"
-              echo "--- ls -la /var/www ---"
-              ls -la /var/www || true
-              exit 1
-            fi
-
-            backend_dir="$(dirname "$candidates")"
-            repo_root="$(dirname "$backend_dir")"
-            echo "Backend dir: $backend_dir"
-            echo "Repo root:   $repo_root"
-
-            cd "$repo_root"
-            if [ ! -d .git ]; then
-              echo "$repo_root is not a git checkout; refusing to deploy."
-              exit 1
-            fi
-            if [ -n "$(git status --porcelain)" ]; then
-              echo "Working tree on the VPS is dirty; refusing to pull over it:"
-              git status --short
-              exit 1
-            fi
-
-            git fetch origin main
-            git pull --ff-only origin main
-            echo "HEAD after pull: $(git rev-parse --short HEAD) $(git log -1 --format=%s)"
-
-            cd "$backend_dir"
-            echo "php:      $(command -v php || echo MISSING)"
-            echo "composer: $(command -v composer || echo MISSING)"
-            composer install --no-dev --optimize-autoloader --no-interaction
-            php artisan migrate --force
-            php artisan optimize:clear
-
-            # Best-effort restarts, never fatal: queue workers pick up new
-            # code, php-fpm reloads if a unit is running. Octane/Supervisor
-            # are only reported, not restarted, until their setup is known.
-            php artisan queue:restart || true
-            for unit in $(systemctl list-units --type=service --state=active 'php*-fpm.service' --no-legend 2>/dev/null | awk '{print $1}'); do
-              echo "Reloading $unit"
-              sudo -n systemctl reload "$unit" || echo "WARN: could not reload $unit"
-            done
-            if pgrep -af octane >/dev/null 2>&1; then
-              echo "NOTE: Octane process detected; restart it manually if needed:"
-              pgrep -af octane || true
-            fi
-            if command -v supervisorctl >/dev/null 2>&1; then
-              echo "NOTE: Supervisor present; programs not restarted automatically:"
-              supervisorctl status || true
-            fi
-            echo "Backend deploy done."
-
   build-deploy:
-    needs: backend
     runs-on: ubuntu-latest
     env:
       # Existing repo secret, mapped to the name the code reads. Kept as-is so
@@ -103,19 +24,19 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
-
+      
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
-
+          
       - name: Install Dependencies & Build
         run: |
           test -n "$PUBLIC_EDUCATION_CONSULTANT_WHATSAPP" || (echo "WA_PHONE_NUMBER secret is required" && exit 1)
           test -n "$PUBLIC_GA_ID" || (echo "PUBLIC_GA_ID resolved empty" && exit 1)
           npm install
           npm run build
-
+          
       - name: Deploy to VPS
         uses: appleboy/scp-action@master
         with:
@@ -124,7 +45,7 @@ jobs:
           key: ${{ secrets.SSH_KEY }}
           source: "dist/"
           target: "/var/www/pitcar-academy-lp"
-
+          
       - name: Reload Nginx
         uses: appleboy/ssh-action@master
         with:
