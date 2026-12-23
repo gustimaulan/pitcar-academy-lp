@@ -108,8 +108,8 @@ class FunnelReport
 
     /**
      * Who the visitors are: device, returning or not, time spent, the hours
-     * and days they come, sites that sent them, and each utm_campaign with
-     * the orders it brought.
+     * and days they come, sites that sent them, and each utm_campaign,
+     * utm_term and utm_content with the orders it brought.
      */
     public function visitors(): array
     {
@@ -118,10 +118,10 @@ class FunnelReport
         $hours = array_fill(0, 24, 0);
         $days = array_fill_keys(['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'], 0);
         $referrers = [];
-        $campaigns = [];
+        $utm = ['utm_campaign' => [], 'utm_term' => [], 'utm_content' => []];
         $views = 0;
 
-        $query = $this->visits()->select(['visitor_id', 'visit_date', 'path', 'device', 'referrer_host', 'utm_campaign', 'duration_seconds', 'started_at']);
+        $query = $this->visits()->select(['visitor_id', 'visit_date', 'path', 'device', 'referrer_host', 'utm_campaign', 'utm_term', 'utm_content', 'duration_seconds', 'started_at']);
 
         foreach ($query->toBase()->cursor() as $v) {
             $views++;
@@ -139,14 +139,16 @@ class FunnelReport
             if ($v->referrer_host) {
                 $referrers[$v->referrer_host][$v->visitor_id] = true;
             }
-            if ($v->utm_campaign) {
-                $campaigns[$v->utm_campaign][$v->visitor_id] = true;
+            foreach (array_keys($utm) as $key) {
+                if ($v->{$key}) {
+                    $utm[$key][$v->{$key}][$v->visitor_id] = true;
+                }
             }
         }
 
         $people = collect($people);
         $total = $people->count();
-        $orders = $this->orders()->groupBy(fn (Order $o) => $o->attribution['utm_campaign'] ?? null)->forget('');
+        $orders = $this->orders();
 
         return [
             'visitors' => $total,
@@ -166,17 +168,34 @@ class FunnelReport
             'views_by_weekday' => $days,
             'referrer_sites' => collect($referrers)->map(fn ($set, $host) => ['site' => $host, 'visitors' => count($set)])
                 ->sortByDesc('visitors')->take(10)->values()->all(),
-            'utm_campaigns' => collect(array_keys($campaigns))->merge($orders->keys())->unique()
-                ->map(fn ($name) => [
-                    'utm_campaign' => $name,
-                    ...$this->steps(
-                        count($campaigns[$name] ?? []),
-                        collect(array_keys($campaigns[$name] ?? []))->filter(fn ($id) => $people[$id]['checkout'] ?? false)->count(),
-                        $orders[$name] ?? collect(),
-                    ),
-                ])
-                ->sortByDesc('visitors')->take(20)->values()->all(),
+            'utm_campaigns' => $this->byUtm('utm_campaign', $utm['utm_campaign'], $people, $orders),
+            'utm_terms' => $this->byUtm('utm_term', $utm['utm_term'], $people, $orders),
+            'utm_contents' => $this->byUtm('utm_content', $utm['utm_content'], $people, $orders),
         ];
+    }
+
+    /**
+     * The funnel for each value of one utm tag: visitors from the visits that
+     * carried it, orders from the attribution checkout sent. Orders from
+     * before visits recorded the tag still show, with no visitors.
+     *
+     * @param  array<string, array<string, true>>  $visitors  value => visitor ids
+     * @param  Collection<int, Order>  $orders
+     */
+    private function byUtm(string $key, array $visitors, Collection $people, Collection $orders): array
+    {
+        $orders = $orders->groupBy(fn (Order $o) => $o->attribution[$key] ?? null)->forget('');
+
+        return collect(array_keys($visitors))->merge($orders->keys())->unique()
+            ->map(fn ($name) => [
+                $key => (string) $name,
+                ...$this->steps(
+                    count($visitors[$name] ?? []),
+                    collect(array_keys($visitors[$name] ?? []))->filter(fn ($id) => $people[$id]['checkout'] ?? false)->count(),
+                    $orders[$name] ?? collect(),
+                ),
+            ])
+            ->sortByDesc('visitors')->take(20)->values()->all();
     }
 
     /** "/kelas-online-ac/" for any URL or path of that page. */

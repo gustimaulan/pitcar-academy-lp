@@ -97,6 +97,46 @@ class BusinessInsightsTest extends TestCase
         $this->assertSame(3, end($trend['periods'])['visitors']);
     }
 
+    public function test_visitor_insights_break_down_by_utm_term_and_utm_content(): void
+    {
+        [$a, $b, $c] = [(string) Str::uuid(), (string) Str::uuid(), (string) Str::uuid()];
+        $tags = ['utm_campaign' => 'ac-nov', 'utm_term' => 'video-1', 'utm_content' => '120211'];
+        // a: video-1 to checkout. b: video-1, ad page only. c: video-2 to checkout.
+        $this->visit($a, '/kelas-online-ac/', $tags);
+        $this->visit($a, '/checkout/', $tags);
+        $this->visit($b, '/kelas-online-ac/', $tags);
+        $this->visit($c, '/kelas-online-ac/', ['utm_campaign' => 'ac-nov', 'utm_term' => 'video-2']);
+        $this->visit($c, '/checkout/', ['utm_campaign' => 'ac-nov', 'utm_term' => 'video-2']);
+        $attribution = fn (array $more) => ['attribution' => ['utm_campaign' => 'ac-nov', 'user_agent' => 'Mozilla (iPhone)', ...$more]];
+        $this->order(OrderStatus::Paid, $attribution(['utm_term' => 'video-1', 'utm_content' => '120211']));
+        $this->order(OrderStatus::Expired, $attribution(['utm_term' => 'video-1', 'utm_content' => '120211']));
+        $this->order(OrderStatus::Paid, ['amount' => 74000] + $attribution(['utm_term' => 'video-2']));
+        // From before visits kept the term: an order with no visitors behind it.
+        $this->order(OrderStatus::Paid, $attribution(['utm_term' => 'video-lama']));
+        // Blank terms make no row.
+        $this->order(OrderStatus::Pending, $attribution(['utm_term' => '']));
+
+        $who = $this->tool('visitor_insights');
+        $terms = collect($who['utm_terms'])->keyBy('utm_term');
+
+        $this->assertSame(['video-1', 'video-2', 'video-lama'], $terms->keys()->all());
+        $row = fn (array $r) => [$r['visitors'], $r['reached_checkout'], $r['orders'], $r['paid'], $r['revenue']];
+        $this->assertSame([2, 1, 2, 1, 99000], $row($terms['video-1']));
+        $this->assertSame(0.5, $terms['video-1']['checkout_rate']);
+        $this->assertSame(0.5, $terms['video-1']['pay_rate']);
+        $this->assertSame([1, 1, 1, 1, 74000], $row($terms['video-2']));
+        $this->assertSame([0, 0, 1, 1, 99000], $row($terms['video-lama']));
+        $this->assertNull($terms['video-lama']['conversion']);
+
+        // A numeric ad id stays a label, not a number.
+        $this->assertSame([['utm_content' => '120211', 'visitors' => 2, 'reached_checkout' => 1, 'orders' => 2, 'paid' => 1]],
+            collect($who['utm_contents'])->map(fn ($r) => array_slice($r, 0, 5, true))->all());
+
+        $this->assertCount(1, $who['utm_campaigns']);
+        $this->assertSame(['utm_campaign' => 'ac-nov', 'visitors' => 3, 'reached_checkout' => 2, 'orders' => 5, 'paid' => 3, 'revenue' => 272000],
+            array_slice($who['utm_campaigns'][0], 0, 6, true));
+    }
+
     public function test_vouchers_and_follow_ups_show_what_they_brought_in(): void
     {
         $voucher = Voucher::create(['code' => 'BALIK25', 'label' => 'Diskon', 'type' => 'fixed', 'amount' => 25000, 'quota' => 10, 'is_active' => true]);

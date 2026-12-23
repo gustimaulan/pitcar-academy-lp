@@ -40,6 +40,8 @@ class VisitController extends Controller
                 'source' => TrafficSource::classify($entry, $ownHost),
                 'referrer_host' => TrafficSource::host($entry['referrer'] ?? null),
                 'utm_campaign' => filled($entry['utm_campaign'] ?? null) ? substr((string) $entry['utm_campaign'], 0, 191) : null,
+                'utm_term' => filled($entry['utm_term'] ?? null) ? substr((string) $entry['utm_term'], 0, 191) : null,
+                'utm_content' => filled($entry['utm_content'] ?? null) ? substr((string) $entry['utm_content'], 0, 191) : null,
                 'device' => preg_match('/Mobi|Android|iPhone|iPad/i', (string) $request->userAgent()) ? 'mobile' : 'desktop',
                 'started_at' => now(),
                 'last_seen_at' => now(),

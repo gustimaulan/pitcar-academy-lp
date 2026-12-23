@@ -41,6 +41,8 @@ if (base && !skip) {
         utm_source: pick('utm_source'),
         utm_medium: pick('utm_medium'),
         utm_campaign: pick('utm_campaign'),
+        utm_term: pick('utm_term'),
+        utm_content: pick('utm_content'),
         fbclid: pick('fbclid'),
         gclid: pick('gclid'),
         ttclid: pick('ttclid'),
