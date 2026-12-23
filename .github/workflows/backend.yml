@@ -1,0 +1,104 @@
+name: Backend
+
+# Tes dan deploy backend Lead API (folder backend/, Laravel) ke api-academy.pitcar.co.id.
+#
+# - Tes: setiap push dan PR yang mengubah backend/.
+# - Deploy otomatis: push ke main yang lulus tes. Server menjalankan /root/ci-deploy-academy-api.sh
+#   (forced command, lihat deploy/ci-deploy-backend.sh): git pull, composer install --no-dev,
+#   migrate, cache config/route/view, restart pitcar-worker.
+#   Matikan sementara: variable repo AUTO_DEPLOY_BACKEND = false, atau tulis [skip deploy] di pesan commit.
+# - Manual (tab Actions > Backend > Run workflow): deploy, force (semua langkah walau backend/ tidak berubah), status.
+#
+# Secrets: VPS_HOST (IP server, sama dengan workflow frontend),
+#          VPS_HOST_KEY (isi /etc/ssh/ssh_host_ed25519_key.pub tanpa komentar, contoh "ssh-ed25519 AAAA..."),
+#          BACKEND_DEPLOY_KEY (kunci privat github-actions-academy-api).
+on:
+  push:
+    branches: [main]
+    paths: ['backend/**', '.github/workflows/backend.yml']
+  pull_request:
+    paths: ['backend/**', '.github/workflows/backend.yml']
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Aksi
+        type: choice
+        options: [deploy, force, status]
+        default: deploy
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          # composer.lock memuat Symfony 8.1 yang butuh PHP >= 8.4.1; samakan dengan server.
+          php-version: '8.4'
+          extensions: mbstring, intl, pdo_sqlite, sqlite3, zip
+          coverage: none
+      - name: Cache Composer
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache
+          key: composer-${{ hashFiles('backend/composer.lock') }}
+          restore-keys: composer-
+      - name: Pasang dependensi
+        run: |
+          cp .env.example .env
+          composer install --no-interaction --no-progress --prefer-dist
+          php artisan key:generate
+      - name: Tes
+        run: php artisan test
+
+  deploy:
+    needs: test
+    if: >-
+      always() &&
+      (github.event_name == 'workflow_dispatch' ||
+       (needs.test.result == 'success' &&
+        github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+        vars.AUTO_DEPLOY_BACKEND != 'false' &&
+        !contains(github.event.head_commit.message, '[skip deploy]')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: deploy-academy-api
+      cancel-in-progress: false
+    steps:
+      - name: Deploy ke server
+        env:
+          KEY: ${{ secrets.BACKEND_DEPLOY_KEY }}
+          HOST: ${{ secrets.VPS_HOST }}
+          HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
+          ACTION: ${{ inputs.action || 'deploy' }}
+        run: |
+          test -n "$KEY" -a -n "$HOST" -a -n "$HOST_KEY" || { echo "::error::Secret BACKEND_DEPLOY_KEY, VPS_HOST, atau VPS_HOST_KEY belum diisi"; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/backend_deploy && chmod 600 ~/.ssh/backend_deploy
+          printf '%s %s\n' "$HOST" "$HOST_KEY" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/backend_deploy -o StrictHostKeyChecking=yes -o BatchMode=yes \
+              -o ServerAliveInterval=30 "root@$HOST" "$ACTION"
+      - name: Cek API
+        if: inputs.action != 'status'
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -m 15 -w '%{http_code}' https://api-academy.pitcar.co.id/up || true)
+            echo "HTTP $code"
+            [ "$code" = 200 ] && exit 0
+            sleep 5
+          done
+          echo "::error::api-academy.pitcar.co.id/up membalas HTTP $code"
+          exit 1
+      - name: Hapus kunci
+        if: always()
+        run: rm -f ~/.ssh/backend_deploy

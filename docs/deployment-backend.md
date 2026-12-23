@@ -391,7 +391,62 @@ nomor WhatsApp orang yang belum menjadi pelanggan. Siapa yang boleh
 mengaksesnya dan berapa lama data disimpan sebaiknya sudah punya jawaban
 sebelum lead pertama masuk.
 
+## Deploy otomatis (GitHub Actions)
+
+Workflow `.github/workflows/backend.yml` menjalankan tes Laravel di setiap push dan PR
+yang mengubah `backend/`. Push ke `main` yang lulus tes langsung dideploy: GitHub masuk
+ke server lewat SSH dengan kunci khusus yang **hanya** bisa menjalankan
+`/root/ci-deploy-academy-api.sh` (salinan dari `deploy/ci-deploy-backend.sh`). Skrip itu
+menjalankan langkah "Deploy berikutnya" di bawah, melewati deploy bila `backend/` tidak
+berubah, dan mengembalikan kode ke versi sebelumnya bila `composer install` gagal.
+Setelahnya `https://api-academy.pitcar.co.id/up` dicek dari luar.
+
+`composer.lock` memuat paket yang butuh **PHP 8.4.1 ke atas**. Pastikan `php -v` di
+server sudah 8.4; dengan 8.3, `composer install` gagal.
+
+### Pemasangan sekali (di server, sebagai root)
+
+```bash
+# 1. Skrip deploy
+cp /var/www/pitcar-academy-lp/deploy/ci-deploy-backend.sh /root/ci-deploy-academy-api.sh
+chmod 700 /root/ci-deploy-academy-api.sh
+
+# 2. Pastikan repo di server bisa ditarik tanpa interaksi dan tidak punya perubahan lokal
+cd /var/www/pitcar-academy-lp && git status --short && git fetch && git status -sb | head -1
+
+# 3. Kunci khusus GitHub Actions, dibatasi ke skrip deploy
+ssh-keygen -t ed25519 -N "" -C "github-actions-academy-api" -f /root/.ssh/gh_academy_api
+echo "command=\"/root/ci-deploy-academy-api.sh\",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty $(cat /root/.ssh/gh_academy_api.pub)" >> /root/.ssh/authorized_keys
+
+# 4. Salin dua nilai ini ke secret GitHub, lalu hapus kunci privatnya dari server
+cat /root/.ssh/gh_academy_api                                   # -> BACKEND_DEPLOY_KEY
+awk '{print $1, $2}' /etc/ssh/ssh_host_ed25519_key.pub          # -> VPS_HOST_KEY
+rm /root/.ssh/gh_academy_api
+```
+
+Secret di GitHub (Settings > Secrets and variables > Actions):
+
+| Secret | Isi |
+| --- | --- |
+| `VPS_HOST` | IP server (sudah dipakai workflow frontend) |
+| `VPS_HOST_KEY` | hasil `awk` di langkah 4, contoh `ssh-ed25519 AAAA...` |
+| `BACKEND_DEPLOY_KEY` | kunci privat di langkah 4, dari `-----BEGIN` sampai `-----END ...-----` |
+
+Uji dari tab Actions > Backend > Run workflow dengan aksi `status`: hasilnya commit yang
+sedang berjalan di server.
+
+### Saklar dan deploy manual
+
+- Matikan deploy otomatis sementara: variable repo `AUTO_DEPLOY_BACKEND` = `false`.
+- Lewati satu push: tulis `[skip deploy]` di pesan commit.
+- Tab Actions > Backend > Run workflow: `deploy`, `force` (semua langkah walau `backend/`
+  tidak berubah), atau `status`.
+- Log di server: `/var/log/ci-deploy-academy-api.log`.
+
 ## Deploy berikutnya
+
+Dikerjakan otomatis oleh skrip di atas. Langkah manual tetap bisa dipakai bila GitHub
+Actions bermasalah:
 
 ```bash
 cd /var/www/pitcar-academy-lp
