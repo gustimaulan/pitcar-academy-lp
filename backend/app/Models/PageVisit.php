@@ -17,7 +17,7 @@ class PageVisit extends Model
     /** A page sends a heartbeat every minute while on screen; one missed beat is tolerated. */
     public const LIVE_WINDOW_SECONDS = 120;
 
-    protected $fillable = ['id', 'visitor_id', 'visit_date', 'path', 'source', 'referrer_host', 'utm_campaign', 'device', 'duration_seconds', 'started_at', 'last_seen_at'];
+    protected $fillable = ['id', 'visitor_id', 'visit_date', 'path', 'source', 'referrer_host', 'utm_campaign', 'utm_term', 'utm_content', 'device', 'duration_seconds', 'started_at', 'last_seen_at'];
 
     protected function casts(): array
     {

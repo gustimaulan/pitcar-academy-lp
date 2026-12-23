@@ -65,6 +65,18 @@ class AnalyticsTest extends TestCase
         $this->assertSame(now('Asia/Jakarta')->toDateString(), $visit->visit_date);
     }
 
+    public function test_a_page_view_keeps_the_ad_creative_tags_as_sent(): void
+    {
+        $id = $this->visit(['utm_campaign' => 'Kelas AC', 'utm_term' => '{{ad.name}} Video 1', 'utm_content' => str_repeat('c', 300)]);
+        $plain = $this->visit(['utm_term' => '', 'utm_content' => null]);
+
+        $visit = PageVisit::findOrFail($id);
+        $this->assertSame('{{ad.name}} Video 1', $visit->utm_term);
+        $this->assertSame(str_repeat('c', 191), $visit->utm_content);
+        $this->assertNull(PageVisit::findOrFail($plain)->utm_term);
+        $this->assertNull(PageVisit::findOrFail($plain)->utm_content);
+    }
+
     public function test_sources_are_named_from_the_first_page_of_the_visit(): void
     {
         $sources = collect([
