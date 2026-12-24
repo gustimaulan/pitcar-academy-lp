@@ -16,8 +16,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Figures for the online-class analytics page over a range of days in the
- * display timezone. A sale is a paid DOKU order or a completed Scalev order;
- * a bundle bought in one DOKU checkout is one sale.
+ * display timezone. A sale is a paid DOKU order or a completed Scalev order
+ * from before Scalev's cutoff (ScalevPurchase::SALES_CUTOFF); a bundle bought
+ * in one DOKU checkout is one sale.
  */
 class OnlineReport
 {
@@ -76,7 +77,7 @@ class OnlineReport
 
         return collect([
             Order::query()->where('status', OrderStatus::Paid)->min('paid_at'),
-            ScalevPurchase::query()->min('purchased_at'),
+            ScalevPurchase::query()->countedAsSale()->min('purchased_at'),
         ])
             ->filter()
             // Timestamps are stored in UTC; the day they fall on is a Jakarta day.
@@ -327,6 +328,7 @@ class OnlineReport
         return $this->salesCache ??= $this->dokuOrders()->get(['paid_at', 'amount'])
             ->map(fn (Order $o) => ['at' => CarbonImmutable::parse($o->paid_at)->setTimezone($tz), 'amount' => (int) $o->amount, 'via' => 'doku'])
             ->concat(ScalevPurchase::query()
+                ->countedAsSale()
                 ->whereBetween('purchased_at', [$this->from->utc(), $this->to->utc()])
                 ->get(['purchased_at', 'amount'])
                 ->map(fn (ScalevPurchase $p) => ['at' => CarbonImmutable::parse($p->purchased_at)->setTimezone($tz), 'amount' => (int) $p->amount, 'via' => 'scalev']))

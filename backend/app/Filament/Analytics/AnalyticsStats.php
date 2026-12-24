@@ -2,6 +2,7 @@
 
 namespace App\Filament\Analytics;
 
+use App\Models\ScalevPurchase;
 use App\Services\Analytics\MetaAds;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -28,6 +29,8 @@ class AnalyticsStats extends StatsOverviewWidget
         $s = $report->summary();
         $meta = app(MetaAds::class)->configured();
         $noVisits = ! $report->hasVisits();
+        // Scalev sales count only before its cutoff; a range wholly after it is DOKU alone.
+        $channels = $report->from->lt(ScalevPurchase::salesCutoff()) ? 'DOKU + Scalev sebelum Des 2026' : 'DOKU';
 
         return [
             Stat::make('Pengunjung', Format::number($s['visitors']))
@@ -37,7 +40,7 @@ class AnalyticsStats extends StatsOverviewWidget
                 ->description('per pengunjung, selama halaman terlihat di layar'),
 
             Stat::make('Penjualan', Format::number($s['sales']))
-                ->description(Format::rupiah($s['revenue']).' pendapatan, DOKU + Scalev'),
+                ->description(Format::rupiah($s['revenue']).' pendapatan, '.$channels),
 
             Stat::make('Konversi', Format::percent($s['conversion']))
                 ->description('penjualan dibagi pengunjung'),

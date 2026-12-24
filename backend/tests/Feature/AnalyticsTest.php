@@ -21,6 +21,7 @@ use App\Models\PageVisit;
 use App\Models\ScalevPurchase;
 use App\Models\Student;
 use App\Models\User;
+use App\Services\Ai\BusinessTools;
 use App\Services\Analytics\MetaAds;
 use App\Services\Analytics\OnlineReport;
 use Carbon\CarbonImmutable;
@@ -163,6 +164,8 @@ class AnalyticsTest extends TestCase
 
     private function seedPeriod(): void
     {
+        // Before Scalev's sales cutoff, so the Scalev purchase "today" still counts.
+        $this->travelTo(CarbonImmutable::parse('2026-11-28 10:00', 'Asia/Jakarta'));
         $today = CarbonImmutable::now('Asia/Jakarta');
         $visitor = (string) Str::uuid();
         foreach ([[$visitor, 120], [$visitor, 60], [(string) Str::uuid(), 30], [(string) Str::uuid(), 0]] as [$v, $s]) {
@@ -215,6 +218,56 @@ class AnalyticsTest extends TestCase
         $this->assertSame(3, $s['sales']);
         $this->assertSame(397000, $s['revenue']);
         $this->assertSame(CarbonImmutable::now('Asia/Jakarta')->subDays(40)->toDateString(), $report->from->toDateString());
+    }
+
+    public function test_scalev_counts_as_a_sale_only_before_december_2026_in_jakarta(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-24 20:00', 'Asia/Jakarta'));
+        $tz = 'Asia/Jakarta';
+        $this->assertSame('2026-11-30 17:00:00', ScalevPurchase::salesCutoff()->toDateTimeString());
+
+        $course = Course::create(['title' => 'Kelas AC', 'slug' => 'kelas-online-ac', 'price' => 149000, 'status' => CourseStatus::Published]);
+        $student = Student::create(['name' => 'Budi', 'email' => 'budi@example.test']);
+        $doku = fn (string $number, string $at) => Order::create(['number' => $number, 'student_id' => $student->id, 'course_id' => $course->id, 'amount' => 149000, 'status' => OrderStatus::Paid, 'paid_at' => CarbonImmutable::parse($at, $tz)->utc()]);
+        $scalev = fn (string $id, string $at) => ScalevPurchase::create(['order_id' => $id, 'customer_name' => 'Sari', 'amount' => 99000, 'purchased_at' => CarbonImmutable::parse($at, $tz)->utc()]);
+
+        // The last minute of November in Jakarta is 16:59 UTC: still a sale.
+        $scalev('SC-NOV', '2026-11-30 23:59:59');
+        // From midnight on 1 December, Jakarta time, Scalev rows still sync but are not sales.
+        $scalev('SC-DEC1', '2026-12-01 00:00:00');
+        $scalev('SC-DEC24', '2026-12-24 10:00');
+        // DOKU is not touched by the cutoff, on either side of it.
+        $doku('PA00000000NOV30A', '2026-11-30 12:00');
+        $doku('PA00000000DEC01A', '2026-12-01 00:00:00');
+        $doku('PA00000000DEC24A', '2026-12-24 10:00');
+
+        $report = OnlineReport::forFilters(['range' => 'custom', 'from' => '2026-11-30', 'until' => '2026-12-24']);
+        $this->assertSame(4, $report->summary()['sales']);
+        $this->assertSame(3 * 149000 + 99000, $report->summary()['revenue']);
+        $series = $report->series('day');
+        $this->assertSame([149000, 99000], [$series['2026-11-30']['revenue_doku'], $series['2026-11-30']['revenue_scalev']]);
+        $this->assertSame([149000, 0], [$series['2026-12-01']['revenue_doku'], $series['2026-12-01']['revenue_scalev']]);
+        $this->assertSame([1, 149000, 0], [$series['2026-12-24']['sales'], $series['2026-12-24']['revenue_doku'], $series['2026-12-24']['revenue_scalev']]);
+
+        // A range wholly before the cutoff reads as it did.
+        $november = OnlineReport::forFilters(['range' => 'custom', 'from' => '2026-11-01', 'until' => '2026-11-30']);
+        $this->assertSame([2, 248000], [$november->summary()['sales'], $november->summary()['revenue']]);
+
+        // The case that showed it: 24 December reads as the one DOKU sale.
+        $day = json_decode(app(BusinessTools::class)->run('sales_summary', ['from' => '2026-12-24', 'to' => '2026-12-24']), true);
+        $this->assertSame([1, 149000], [$day['summary']['sales'], $day['summary']['revenue']]);
+        $this->assertSame([['course' => 'Kelas AC', 'sales' => 1, 'revenue' => 149000]], $day['doku_by_course']);
+    }
+
+    public function test_all_time_starts_from_the_first_counted_sale(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-24 20:00', 'Asia/Jakarta'));
+        ScalevPurchase::create(['order_id' => 'SC-DEC', 'customer_name' => 'Sari', 'amount' => 99000, 'purchased_at' => CarbonImmutable::parse('2026-12-05 10:00', 'Asia/Jakarta')->utc()]);
+
+        $this->assertSame('2026-12-24', OnlineReport::forFilters(['range' => 'all'])->from->toDateString());
+
+        ScalevPurchase::create(['order_id' => 'SC-NOV', 'customer_name' => 'Sari', 'amount' => 99000, 'purchased_at' => CarbonImmutable::parse('2026-11-10 10:00', 'Asia/Jakarta')->utc()]);
+        $this->assertSame('2026-11-10', OnlineReport::forFilters(['range' => 'all'])->from->toDateString());
     }
 
     public function test_all_time_with_nothing_on_record_is_today(): void
@@ -345,7 +398,8 @@ class AnalyticsTest extends TestCase
 
         $this->actingAs(User::factory()->create(['role' => UserRole::Manager, 'is_active' => true]));
         $this->get('/admin/analitik')->assertOk()->assertSee('Analitik kelas online');
-        Livewire::test(AnalyticsStats::class, ['pageFilters' => ['range' => '30']])->assertSee('Rp50.000')->assertSee('Rp248.000');
+        Livewire::test(AnalyticsStats::class, ['pageFilters' => ['range' => '30']])->assertSee('Rp50.000')->assertSee('Rp248.000')->assertSee('DOKU + Scalev sebelum Des 2026');
+        Livewire::test(AnalyticsStats::class, ['pageFilters' => ['range' => 'custom', 'from' => '2026-12-01', 'until' => '2026-12-24']])->assertSee('pendapatan, DOKU')->assertDontSee('Scalev');
         Livewire::test(PagesTable::class, ['pageFilters' => ['range' => '30']])->assertSee('Kelas AC mobil');
         Livewire::test(SourcesTable::class, ['pageFilters' => ['range' => '30']])->assertSee('Facebook / Instagram');
         Livewire::test(CampaignsTable::class, ['pageFilters' => ['range' => '30']])->assertSee('AC November');

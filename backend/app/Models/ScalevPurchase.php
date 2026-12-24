@@ -2,10 +2,21 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class ScalevPurchase extends Model
 {
+    /**
+     * Scalev stopped being a sales channel in December 2026. Reports count a
+     * Scalev purchase as a sale only before this moment, Jakarta time; rows
+     * after it still sync for the sales popup and class access.
+     */
+    public const SALES_CUTOFF = '2026-12-01 00:00:00';
+
+    public const SALES_CUTOFF_TIMEZONE = 'Asia/Jakarta';
+
     protected $primaryKey = 'order_id';
 
     protected $keyType = 'string';
@@ -27,6 +38,18 @@ class ScalevPurchase extends Model
             'amount' => 'integer',
             'purchased_at' => 'datetime',
         ];
+    }
+
+    /** The cutoff in UTC, as purchased_at is stored: 30 Nov 2026 17:00. */
+    public static function salesCutoff(): CarbonImmutable
+    {
+        return CarbonImmutable::parse(self::SALES_CUTOFF, self::SALES_CUTOFF_TIMEZONE)->utc();
+    }
+
+    /** Purchases reports count as sales: those before the cutoff. */
+    public function scopeCountedAsSale(Builder $query): Builder
+    {
+        return $query->where('purchased_at', '<', self::salesCutoff());
     }
 
     /**

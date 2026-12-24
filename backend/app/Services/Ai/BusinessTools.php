@@ -39,9 +39,9 @@ class BusinessTools
 
         return [
             $this->def('courses', 'Daftar kelas online: harga, jumlah siswa aktif, jumlah video, nilai rata-rata dari siswa.', []),
-            $this->def('sales_summary', 'Ringkasan penjualan dan iklan dalam rentang tanggal: pengunjung, penjualan (DOKU lunas + Scalev selesai), omzet, biaya iklan Meta, biaya per penjualan, ROAS, konversi. Juga rincian penjualan DOKU per kelas.', $range),
+            $this->def('sales_summary', 'Ringkasan penjualan dan iklan dalam rentang tanggal: pengunjung, penjualan (DOKU lunas + Scalev selesai sebelum 1 Desember 2026), omzet, biaya iklan Meta, biaya per penjualan, ROAS, konversi. Juga rincian penjualan DOKU per kelas.', $range),
             $this->def('traffic', 'Asal pengunjung (sumber), halaman paling banyak dibuka, dan kinerja kampanye iklan Meta dalam rentang tanggal.', $range),
-            $this->def('traffic_trend', 'Tren per hari, minggu, atau bulan: pengunjung, penjualan, omzet (DOKU dan Scalev terpisah), biaya iklan Meta, konversi, ROAS. Untuk melihat naik-turun dan kapan berubah.', $range + [
+            $this->def('traffic_trend', 'Tren per hari, minggu, atau bulan: pengunjung, penjualan, omzet (DOKU dan Scalev terpisah; Scalev hanya sebelum 1 Desember 2026), biaya iklan Meta, konversi, ROAS. Untuk melihat naik-turun dan kapan berubah.', $range + [
                 'by' => ['type' => 'string', 'enum' => ['day', 'week', 'month'], 'description' => 'Kosong: otomatis dari panjang rentang.'],
             ]),
             $this->def('funnel', 'Corong pembelian: pengunjung -> membuka checkout -> membuat pesanan -> lunas, dengan persentase tiap tahap. Bisa dipecah per sumber (Meta, Google, WA, ...) atau per device (HP/komputer) untuk melihat di tahap mana orang berhenti.', $range + [
@@ -133,7 +133,7 @@ class BusinessTools
             'doku_by_course' => $paid->groupBy(fn (Order $o) => $o->course?->title ?? 'Lainnya')
                 ->map(fn ($orders, $title) => ['course' => $title, 'sales' => $orders->count(), 'revenue' => (int) $orders->sum('amount')])
                 ->values()->all(),
-            'note' => 'sales dan revenue di summary = DOKU lunas + Scalev selesai. spend = biaya iklan Meta (0 kalau Meta belum terhubung).',
+            'note' => 'sales dan revenue di summary = DOKU lunas + Scalev selesai. Scalev hanya dihitung untuk pembelian sebelum 1 Desember 2026 00:00 WIB; sejak itu penjualan hanya DOKU. spend = biaya iklan Meta (0 kalau Meta belum terhubung).',
         ];
     }
 
@@ -164,7 +164,7 @@ class BusinessTools
                 'roas' => $b['spend'] > 0 ? round($b['revenue'] / $b['spend'], 2) : null,
                 'cost_per_sale' => $b['sales'] && $b['spend'] > 0 ? (int) round($b['spend'] / $b['sales']) : null,
             ])->values()->all(),
-            'note' => 'Pengunjung dihitung sekali per periode. Penjualan = DOKU lunas + Scalev selesai. Data pengunjung mulai tercatat 20 November 2026.',
+            'note' => 'Pengunjung dihitung sekali per periode. Penjualan = DOKU lunas + Scalev selesai (Scalev hanya sebelum 1 Desember 2026 00:00 WIB). Data pengunjung mulai tercatat 20 November 2026.',
         ];
     }
 
