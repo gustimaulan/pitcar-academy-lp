@@ -350,6 +350,18 @@ The six learning phases sit on a vertical dashed line in graphite with an ink sq
 - **Looping motion has a switch.** The bench and the AC loop have a run and stop button whose label names what pressing it will do; diagrams have the pause control.
 - **Reduced motion.** With `prefers-reduced-motion`, the machine starts stopped, scene values jump to their target, the car starts see-through with no arrival sequence, and the global rule cuts CSS animation and transition durations. The run button still works when pressed.
 
+### AI motion (signature)
+Short animated clips the AI writes as a scene plan (the `buat_motion` tool) and the browser draws on a canvas. The same renderer serves the admin AI page (promotion Reels from class data) and the class page (an answer turned into a step-by-step explainer). Source of truth: `backend/app/Services/Ai/MotionPlan.php` for what the AI may ask for, `src/scripts/motion/render.js` for how it looks. Change both together, then run `npm run build:motion` and commit `backend/public/js/motion/`.
+
+- **Grounds.** `malam` is the night bay: ground #0A0A0A, the faint stage grid in Hairline at about half strength, a Workshop Red wash rising from the floor and faint scanlines. `kertas` is the paper ground #FAFAF9 with a light grid. `merah` is a Workshop Red field with a white grid, white blocks and red text on them. Red text on `malam` is Signal Red; red fills behind white text are Workshop Red.
+- **Roles.** `judul` Barlow Condensed 700 uppercase, about 10% of the frame width. `angka` a single big Barlow numeral in the accent, for step numbers and counts. `harga` Barlow 700 on a square Workshop Red block, never uppercased so "Rp" keeps its spelling. `label` a square chip in ground-alt with a hairline border and the square node mark. `subjudul` Inter 600 and `kecil` Inter 500 in muted ink for reading text.
+- **Accents.** One per scene at most: `garis` a short accent rule under the headline, `blok` the headline on a red block, `kurung` the four corner brackets around the middle group, the stage frame. No rounded shapes and no glow.
+- **Entrances and transitions.** Texts arrive in 0.6 s (rise, drop, slide, zoom, elastic, type, fade) and the delays stagger the cascade. Scenes cut, fade, slide or zoom; the next scene starts while the last one leaves. The ground moves slowly within a scene (zoom in or out, drift left or right) so a still frame never looks frozen.
+- **Closing card.** 2.5 s: the PITCAR ACADEMY wordmark (the second word in the accent) inside corner brackets, a square red ajakan button, the contact in spaced monospace caps. The wordmark is sized to fit inside the brackets on every format.
+- **Formats.** Story 9:16 (1080x1920), feed 4:5 (1080x1350), square 1:1. At most 6 scenes, 4 texts per scene, 30 seconds.
+- **Player.** Plays only while on screen, loops with one second of rest, has Putar/Jeda (aria-pressed), Dari awal and Unduh MP4 (H.264 through WebCodecs, MediaRecorder where that is missing). The canvas carries every text of the clip as its accessible name. With reduced motion it shows the first scene fully in, stopped.
+- **Content.** Prices, schedules and vouchers come from the data the AI read; it never invents a price, a statistic or a contact. A class explainer takes its steps from the answer it animates.
+
 ## Do's and Don'ts
 
 ### Do:

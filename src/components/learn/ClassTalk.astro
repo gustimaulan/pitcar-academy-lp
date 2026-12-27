@@ -51,7 +51,14 @@
 
   <!-- AI -->
   <div role="tabpanel" id="talk-panel-ai" aria-labelledby="talk-tab-ai" class="pt-5" data-panel="ai" hidden>
-    <p class="max-w-prose text-muted" data-ai-intro>Tanya apa saja tentang materi kelas ini. AI Pitcar Academy membaca daftar video dan lampiran PDF kelas ini, lalu menjawab saat itu juga.</p>
+    <div class="max-w-prose text-muted" data-ai-intro>
+      <p>Tanya apa saja tentang materi kelas ini. AI Pitcar Academy membaca daftar video dan lampiran PDF kelas ini, lalu menjawab saat itu juga.</p>
+      <ol class="talk-guide mt-3">
+        <li>Tulis pertanyaanmu, atau pilih salah satu contoh di bawah. AI tahu video yang sedang kamu buka.</li>
+        <li>Di bawah jawaban, tekan <strong>Lihat sebagai motion</strong> untuk melihat penjelasannya sebagai animasi singkat.</li>
+        <li>Putar, jeda, atau unduh motionnya sebagai MP4 untuk diulang kapan saja.</li>
+      </ol>
+    </div>
 
     <!-- The chat history is a column when the panel is wide and a sheet otherwise; the script moves it. -->
     <div class="talk-ai mt-5" data-ai-layout>
@@ -275,6 +282,63 @@
     max-width: 68ch;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  .talk-guide {
+    counter-reset: talk-guide;
+    display: grid;
+    gap: 0.375rem;
+  }
+  .talk-guide li {
+    position: relative;
+    padding-left: 1.75rem;
+  }
+  /* The square node of the manual, numbered. */
+  .talk-guide li::before {
+    counter-increment: talk-guide;
+    content: counter(talk-guide);
+    position: absolute;
+    left: 0;
+    top: 0.2em;
+    display: grid;
+    place-items: center;
+    width: 1.125rem;
+    height: 1.125rem;
+    background: #cc0000;
+    color: #fff;
+    font-size: 0.6875rem;
+    font-weight: 700;
+  }
+  .talk-motion {
+    margin-top: 0.875rem;
+  }
+  .talk-motion-ask {
+    min-height: 2.75rem;
+    padding: 0.5rem 0.875rem;
+    border: 1px solid rgb(var(--body));
+    font-family: 'Barlow Condensed', ui-sans-serif, system-ui, sans-serif;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+  .talk-motion-ask:hover:not(:disabled) {
+    background: rgb(var(--body));
+    color: rgb(var(--ground));
+  }
+  .talk-motion-ask:disabled {
+    cursor: not-allowed;
+    opacity: 0.7;
+    text-transform: none;
+    font-family: inherit;
+    font-size: 0.9375rem;
+    letter-spacing: 0;
+  }
+  .talk-motion-note {
+    margin-top: 0.5rem;
+    font-size: 0.875rem;
+    color: rgb(var(--accent));
   }
   .talk-suggest {
     min-height: 2.75rem;

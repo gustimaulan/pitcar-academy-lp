@@ -16,7 +16,12 @@ class AiMessage extends Model
     /** A new message moves its chat to the top of the list. */
     protected $touches = ['conversation'];
 
-    protected $fillable = ['conversation_id', 'role', 'content', 'status', 'error', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens'];
+    protected $fillable = ['conversation_id', 'role', 'content', 'status', 'error', 'provider', 'model', 'motion', 'motion_at', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens'];
+
+    protected function casts(): array
+    {
+        return ['motion' => 'array', 'motion_at' => 'datetime'];
+    }
 
     public function conversation(): BelongsTo
     {

@@ -9,16 +9,29 @@ use Throwable;
 
 /**
  * AI Pitcar Academy for the team: answers questions about sales, students,
- * discussions and feedback by reading the data through BusinessTools. It
- * cannot change anything.
+ * discussions and feedback by reading the data through BusinessTools, with
+ * Claude or GPT, and plans promo motion the page draws. It cannot change
+ * anything.
  */
 class AdminAssistant
 {
-    public function __construct(private Claude $claude, private BusinessTools $tools) {}
+    public function __construct(private Providers $providers, private BusinessTools $tools) {}
 
     public function enabled(): bool
     {
-        return $this->claude->configured();
+        return $this->providers->available() !== [];
+    }
+
+    /** @return list<string> the providers the team can pick from */
+    public function providers(): array
+    {
+        return $this->providers->available();
+    }
+
+    /** The provider to use: the one asked for when it has a key, else the default, else any. */
+    public function provider(?string $asked = null): ?string
+    {
+        return $asked !== null && $this->providers->ready($asked) ? $asked : $this->providers->pick(AiSettings::adminProvider());
     }
 
     /** Fills in a pending answer. Earlier turns go back as plain text. */
@@ -26,20 +39,33 @@ class AdminAssistant
     {
         $conversation = $pending->conversation;
         $history = $conversation->messages()->where('id', '<', $pending->id)->where('status', AiMessage::DONE)->get()
-            ->map(fn (AiMessage $m) => ['role' => $m->role, 'content' => (string) $m->content])
+            ->map(fn (AiMessage $m) => ['role' => $m->role, 'content' => (string) $m->content.($m->motion ? "\n\n[Motion dibuat: {$m->motion['judul']}]" : '')])
             ->values()->all();
+        $provider = $this->provider($pending->provider) ?? 'claude';
+        $motion = null;
 
         try {
-            $reply = $this->claude->runTools(
+            $reply = $this->providers->get($provider)->runTools(
                 $this->system(),
                 $history,
-                $this->tools->definitions(),
-                fn (string $name, array $input) => $this->tools->run($name, $input),
+                [...$this->tools->definitions(), MotionPlan::tool('Membuat motion promosi (video pendek untuk Reels, TikTok, Story) yang digambar Pitcar Academy. Isi teks dan harga dari alat data.')],
+                function (string $name, array $input) use (&$motion) {
+                    if ($name !== 'buat_motion') {
+                        return $this->tools->run($name, $input);
+                    }
+                    $motion = MotionPlan::clean($input);
+
+                    return json_encode(['status' => 'motion siap', 'durasi_detik' => MotionPlan::seconds($motion), 'adegan' => count($motion['adegan'])]);
+                },
             );
 
             $pending->update([
                 'status' => AiMessage::DONE,
-                'content' => $reply->refused() || trim($reply->text) === '' ? 'Maaf, pertanyaan ini tidak bisa saya jawab.' : $reply->text,
+                'content' => $reply->refused() || trim($reply->text) === '' ? ($motion ? 'Motion sudah dibuat.' : 'Maaf, pertanyaan ini tidak bisa saya jawab.') : $reply->text,
+                'provider' => $provider,
+                'model' => AiSettings::model($provider),
+                'motion' => $motion,
+                'motion_at' => $motion ? now() : null,
                 ...$reply->usage(),
             ]);
         } catch (Throwable $e) {
@@ -54,7 +80,7 @@ class AdminAssistant
         $today = CarbonImmutable::now(config('app.display_timezone'))->translatedFormat('l, d F Y');
 
         return [
-            ['type' => 'text', 'text' => self::PERSONA, 'cacheControl' => ['type' => 'ephemeral']],
+            ['type' => 'text', 'text' => self::PERSONA."\n\n".MotionPlan::PROMO_RULES, 'cacheControl' => ['type' => 'ephemeral']],
             ['type' => 'text', 'text' => "Hari ini {$today} (WIB)."],
         ];
     }

@@ -31,6 +31,8 @@ class LearnAiController extends Controller
             'enabled' => $tutor->enabled(),
             'limit' => $tutor->limit(),
             'remaining' => $tutor->remaining($student),
+            'motion_limit' => $tutor->motionLimit(),
+            'motion_remaining' => $tutor->motionRemaining($student),
             'conversation_id' => $conversation?->id,
             'title' => $conversation?->title,
             'messages' => $conversation ? $this->messages($conversation) : [],
@@ -129,6 +131,7 @@ class LearnAiController extends Controller
             try {
                 $answer = $tutor->ask($student, $course, trim($data['question']), $lesson, fn (string $text) => $send('delta', ['text' => $text]), $room);
                 $send('done', [
+                    'id' => $answer->id,
                     'text' => $answer->content,
                     'remaining' => $tutor->remaining($student),
                     // Differs from the room asked into when that chat was full.
@@ -143,6 +146,40 @@ class LearnAiController extends Controller
             'Cache-Control' => 'no-cache, no-transform',
             'X-Accel-Buffering' => 'no',
         ]);
+    }
+
+    /**
+     * A short motion that explains one answer, drawn by the page. Made once
+     * per answer; each new one counts toward the day's motion limit.
+     */
+    public function motion(Request $request, string $slug, int $message, StudentTutor $tutor): JsonResponse
+    {
+        [$student, $course] = $this->access($request, $slug);
+        $answer = AiMessage::whereKey($message)->where('role', 'assistant')->where('status', AiMessage::DONE)
+            ->whereHas('conversation', fn ($q) => $q->where('student_id', $student->id)->where('course_id', $course->id))
+            ->first();
+        abort_if($answer === null, 404, 'Jawaban ini tidak ditemukan. Mungkin chatnya sudah dihapus.');
+
+        if (! $answer->motion) {
+            if (! $tutor->enabled()) {
+                return response()->json(['message' => 'AI Pitcar Academy belum aktif.'], 503);
+            }
+            if ($tutor->motionRemaining($student) <= 0) {
+                return response()->json(['message' => 'Jatah '.$tutor->motionLimit().' motion hari ini sudah habis. Bisa membuat lagi besok.'], 429);
+            }
+
+            try {
+                $tutor->motion($answer);
+            } catch (\InvalidArgumentException $e) {
+                return response()->json(['message' => 'Motion tidak bisa dibuat dari jawaban ini. Coba jawaban lain yang berisi langkah atau penjelasan.'], 422);
+            } catch (Throwable $e) {
+                report($e);
+
+                return response()->json(['message' => 'Motion gagal dibuat. Coba lagi sebentar lagi.'], 503);
+            }
+        }
+
+        return response()->json(['motion' => $answer->fresh()->motion, 'motion_remaining' => $tutor->motionRemaining($student)]);
     }
 
     /** Starts a new conversation; the old one stays in the list. Kept for older pages. */
@@ -177,7 +214,7 @@ class LearnAiController extends Controller
     private function messages(AiConversation $conversation): array
     {
         return $conversation->messages()->where('status', AiMessage::DONE)->get()
-            ->map(fn (AiMessage $m) => ['role' => $m->role, 'text' => StudentTutor::shown($m)])
+            ->map(fn (AiMessage $m) => ['id' => $m->id, 'role' => $m->role, 'text' => StudentTutor::shown($m), 'motion' => $m->motion])
             ->all();
     }
 

@@ -185,6 +185,14 @@ class Claude
         return json_decode(json_encode($block), true);
     }
 
+    /** A class PDF as a document block, or null when it cannot be read. */
+    public function documentBlock(LessonAttachment $attachment): ?array
+    {
+        $id = $this->fileId($attachment);
+
+        return $id ? ['type' => 'document', 'source' => ['type' => 'file', 'fileID' => $id], 'title' => $attachment->name] : null;
+    }
+
     /** Uploads a class PDF once and remembers its Files API id. */
     public function fileId(LessonAttachment $attachment): ?string
     {

@@ -91,6 +91,7 @@ Route::prefix('learn')->group(function () {
         Route::get('/courses/{slug}/ai/conversations/{conversation}', [LearnAiController::class, 'conversation'])->whereNumber('conversation');
         Route::patch('/courses/{slug}/ai/conversations/{conversation}', [LearnAiController::class, 'rename'])->whereNumber('conversation')->middleware('throttle:30,1');
         Route::delete('/courses/{slug}/ai/conversations/{conversation}', [LearnAiController::class, 'destroy'])->whereNumber('conversation')->middleware('throttle:30,1');
+        Route::post('/courses/{slug}/ai/messages/{message}/motion', [LearnAiController::class, 'motion'])->whereNumber('message')->middleware('throttle:10,1');
     });
 });
 

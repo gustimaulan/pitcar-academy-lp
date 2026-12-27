@@ -6,6 +6,8 @@ use App\Jobs\AnswerAdminQuestion;
 use App\Models\AiConversation;
 use App\Models\AiMessage;
 use App\Services\Ai\AdminAssistant;
+use App\Services\Ai\AiSettings;
+use App\Services\Ai\MotionPlan;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -14,9 +16,11 @@ use Illuminate\Support\Str;
 use UnitEnum;
 
 /**
- * Chat with AI Pitcar Academy about the business. The answer is written on
- * the queue worker; the page polls until it lands. Each admin keeps several
- * chats ("rooms"), listed beside the open one, that can be renamed or deleted.
+ * Chat with AI Pitcar Academy about the business, with Claude or GPT picked
+ * per question. The answer is written on the queue worker; the page polls
+ * until it lands. An answer can carry a promo motion, drawn and exported to
+ * MP4 in the browser by /js/motion/admin.js. Each admin keeps several chats
+ * ("rooms"), listed beside the open one, that can be renamed or deleted.
  */
 class AiAssistant extends Page
 {
@@ -42,6 +46,8 @@ class AiAssistant extends Page
 
     public ?int $deletingId = null;
 
+    public ?string $provider = null;
+
     public static function canAccess(): bool
     {
         return auth()->user()?->seesAllLeads() ?? false;
@@ -50,11 +56,33 @@ class AiAssistant extends Page
     public function mount(): void
     {
         $this->conversationId = AdminAssistant::conversationFor(auth()->id())->id;
+        $this->provider = app(AdminAssistant::class)->provider();
+    }
+
+    /** @return array<string, string> Claude and GPT, when each has a key */
+    public function providerOptions(): array
+    {
+        return array_intersect_key(AiSettings::PROVIDERS, array_flip(app(AdminAssistant::class)->providers()));
+    }
+
+    public static function answeredBy(AiMessage $message): ?string
+    {
+        return $message->provider ? 'Dijawab '.AiSettings::label($message->provider).($message->model ? ' · '.$message->model : '') : null;
+    }
+
+    public static function motionSeconds(array $motion): string
+    {
+        return str_replace('.', ',', (string) MotionPlan::seconds($motion));
+    }
+
+    public static function motionWords(array $motion): string
+    {
+        return MotionPlan::words($motion);
     }
 
     public function getSubheading(): ?string
     {
-        return 'Tanya soal penjualan, iklan, siswa, diskusi, dan masukan. AI hanya membaca data; perubahan tetap dilakukan di menu admin.';
+        return 'Tanya soal penjualan, iklan, siswa, diskusi, dan masukan, atau minta motion promosi kelas. AI hanya membaca data; perubahan tetap dilakukan di menu admin.';
     }
 
     public function ask(): void
@@ -70,7 +98,7 @@ class AiAssistant extends Page
 
         $conversation = $this->conversation();
         $conversation->messages()->create(['role' => 'user', 'content' => trim($this->question)]);
-        $answer = $conversation->messages()->create(['role' => 'assistant', 'status' => AiMessage::PENDING]);
+        $answer = $conversation->messages()->create(['role' => 'assistant', 'status' => AiMessage::PENDING, 'provider' => app(AdminAssistant::class)->provider($this->provider)]);
         $conversation->update(['title' => $conversation->title ?? Str::limit(trim($this->question), 80)]);
 
         AnswerAdminQuestion::dispatch($answer->id);
@@ -217,6 +245,7 @@ class AiAssistant extends Page
             'Siapa saja yang pesan tapi belum bayar minggu ini?',
             'Pertanyaan diskusi mana yang belum dijawab? Buatkan draf balasannya.',
             'Siswa kelas AC mana yang belum mulai menonton?',
+            'Buat motion Reels promosi kelas online AC dengan harga dari data, ajakan Daftar sekarang.',
         ];
     }
 
