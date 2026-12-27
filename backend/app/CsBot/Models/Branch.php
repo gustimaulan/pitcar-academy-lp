@@ -16,14 +16,14 @@ class Branch extends Model
 
     protected $fillable = [
         'name', 'slug', 'tebar_profile_id', 'is_active', 'mode', 'knowledge', 'cs_whatsapp',
-        'shared_knowledge', 'shared_knowledge_at',
+        'shared_knowledge', 'shared_knowledge_at', 'catalog_at', 'catalog_count',
     ];
 
     protected $attributes = ['is_active' => false, 'mode' => self::DRAFT];
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'shared_knowledge' => 'array', 'shared_knowledge_at' => 'datetime'];
+        return ['is_active' => 'boolean', 'shared_knowledge' => 'array', 'shared_knowledge_at' => 'datetime', 'catalog_at' => 'datetime', 'catalog_count' => 'integer'];
     }
 
     protected static function booted(): void
@@ -34,6 +34,11 @@ class Branch extends Model
                 $branch->tebar_profile_uuid = null;
             }
         });
+    }
+
+    public function catalogItems(): HasMany
+    {
+        return $this->hasMany(CatalogItem::class);
     }
 
     public function inbound(): HasMany

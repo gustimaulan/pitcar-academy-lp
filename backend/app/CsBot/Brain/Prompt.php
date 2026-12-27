@@ -3,9 +3,11 @@
 namespace App\CsBot\Brain;
 
 use App\CsBot\Models\Branch;
+use App\CsBot\Models\CatalogItem;
 use App\CsBot\Models\Inbound;
 use App\CsBot\Models\Reply;
 use App\CsBot\Settings;
+use Illuminate\Support\Collection;
 
 /**
  * The prompt, in the three parts of the specification: the "Mincar" style
@@ -15,6 +17,9 @@ use App\CsBot\Settings;
 class Prompt
 {
     public const CATEGORIES = ['ringan', 'info', 'teknis', 'harga_booking', 'komplain', 'spam'];
+
+    /** Only offered to the model when the branch has a catalog. */
+    public const PRODUCT = 'produk';
 
     public const ACTIONS = ['balas', 'oper_ke_cs', 'abaikan'];
 
@@ -129,10 +134,20 @@ class Prompt
         return $lines;
     }
 
-    /** @return array<string, mixed> */
-    public function triageTool(): array
+    /** @return list<string> */
+    public static function categories(bool $catalog): array
     {
-        return [
+        return $catalog ? [...self::CATEGORIES, self::PRODUCT] : self::CATEGORIES;
+    }
+
+    /**
+     * @param  bool  $catalog  the branch has a catalog: adds the "produk" category and its fields.
+     *                         Without it the tool is exactly what it was before catalogs existed.
+     * @return array<string, mixed>
+     */
+    public function triageTool(bool $catalog = false): array
+    {
+        $tool = [
             'name' => 'triase',
             'description' => 'Golongkan pesan pelanggan sebelum dijawab.',
             'inputSchema' => [
@@ -148,6 +163,78 @@ class Prompt
                 'required' => ['ditujukan_ke', 'nada', 'kategori', 'sembunyikan', 'balasan_oper', 'alasan'],
             ],
         ];
+
+        return $catalog ? $this->withProduct($tool) : $tool;
+    }
+
+    /**
+     * @param  array<string, mixed>  $tool
+     * @return array<string, mixed>
+     */
+    private function withProduct(array $tool): array
+    {
+        $properties = &$tool['inputSchema']['properties'];
+
+        $properties['kategori']['enum'] = self::categories(true);
+        $properties['kategori']['description'] .= ' produk: pelanggan menanyakan ada atau tidaknya, atau harga, barang atau aksesoris tertentu (contoh: bumper, spion, cover jok, kaca film, pewangi). Servis, jasa pemasangan, dan paket tetap harga_booking.';
+        $properties['balasan_oper']['description'] = str_replace('Isi hanya untuk kategori harga_booking dan komplain,', 'Isi hanya untuk kategori harga_booking, komplain, dan produk,', $properties['balasan_oper']['description']);
+
+        $properties['barang'] = ['type' => 'string', 'description' => 'Isi hanya untuk kategori produk, selain itu kosongkan. Kata kunci barang yang ditanyakan, tanpa tipe mobil, tanpa tahun, dan tanpa kata sapaan (contoh: "bumper depan", "kaca film", "cover jok").'];
+        $properties['perlu_mobil'] = ['type' => 'boolean', 'description' => 'Untuk kategori produk: true kalau barang itu bergantung tipe mobil (contoh ya: bemper, spion, cover jok, lampu), false kalau cocok untuk mobil apa saja (contoh tidak: kaca film, pewangi, car care, head unit). Kategori lain: false.'];
+        $properties['mobil'] = ['type' => 'string', 'description' => 'Tipe mobil yang sudah disebut di pesan, komentar yang dibalas, komentar lain, atau riwayat DM, tanpa tahun (contoh: "avanza", "all new innova"). Kosongkan kalau belum disebut, jangan menebak.'];
+        $properties['sudah_tanya_mobil'] = ['type' => 'boolean', 'description' => 'true kalau Pitcar sudah menanyakan tipe mobil di riwayat DM atau di komentar yang dibalas. Selain itu false.'];
+        $properties['tanya_mobil'] = ['type' => 'string', 'description' => 'Isi hanya kalau kategori produk, perlu_mobil true, dan mobil kosong; selain itu kosongkan. Satu kalimat gaya Mincar yang menanyakan tipe mobilnya dan menyebut barang yang ditanyakan (contoh: "Untuk mobil apa kak bumper depannya? Biar Mincar cek dulu ya 🙏"). Jangan menanyakan tahun, jangan menyebut harga. Jangan bilang barangnya ada atau tersedia; stok baru dicek setelah tipe mobilnya diketahui.'];
+
+        $tool['inputSchema']['required'] = [...$tool['inputSchema']['required'], 'barang', 'perlu_mobil', 'mobil', 'sudah_tanya_mobil', 'tanya_mobil'];
+
+        return $tool;
+    }
+
+    /** @return array<string, mixed> */
+    public function catalogTool(): array
+    {
+        return [
+            'name' => 'jawab_katalog',
+            'description' => 'Jawab pertanyaan barang memakai produk di katalog_cocok.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'teks' => ['type' => 'string', 'description' => 'Isi balasan untuk pelanggan, 1 sampai 3 kalimat gaya Mincar. Sebut paling banyak tiga produk dari katalog_cocok beserta harganya; pakai "mulai dari" untuk yang termurah. Barang yang jenisnya berbeda disebut terpisah (contoh: "Untuk Avanza ada bumper depan TRD+LED Rp800 ribu, bumper aluminium cor mulai Rp275 ribu"). Bilang tahun dan model persisnya dicek admin, lalu arahkan ke admin cabang lewat DM, atau nomor WhatsApp CS cabang kalau tertulis di Knowledge. Jangan menyebut produk, mobil, atau harga yang tidak ada di katalog_cocok.'],
+                    'alasan' => ['type' => 'string', 'description' => 'Satu kalimat untuk tim: barang apa yang ditanyakan dan produk mana yang kamu sebut.'],
+                    'yakin' => ['type' => 'number', 'description' => 'Seberapa yakin produk yang kamu sebut memang yang ditanyakan pelanggan, 0 sampai 1. Di bawah 0.7 berarti jangan dikirim.'],
+                ],
+                'required' => ['teks', 'alasan', 'yakin'],
+            ],
+        ];
+    }
+
+    /**
+     * The conversation with the catalog rows found for it appended to the user turn.
+     *
+     * @param  list<array<string, mixed>>  $messages
+     * @param  Collection<int, CatalogItem>  $rows
+     * @return list<array<string, mixed>>
+     */
+    public function catalogMessages(array $messages, Collection $rows): array
+    {
+        $lines = ['<katalog_cocok>'];
+
+        foreach ($rows as $row) {
+            $lines[] = '- '.$this->safe($row->name).' | '.$this->safe((string) $row->category).' | '.Catalog::priceForms((int) $row->price)[0];
+        }
+
+        $lines[] = '</katalog_cocok>';
+        $lines[] = 'katalog_cocok berisi produk cabang ini yang stoknya ada dan cocok dengan pertanyaan, urut dari yang termurah. Hanya produk dan harga di situ yang boleh kamu sebut.';
+
+        $last = array_key_last($messages);
+
+        if ($last === null || ($messages[$last]['role'] ?? null) !== 'user' || ! is_string($messages[$last]['content'] ?? null)) {
+            return [...$messages, ['role' => 'user', 'content' => implode("\n", $lines)]];
+        }
+
+        $messages[$last]['content'] .= "\n".implode("\n", $lines);
+
+        return $messages;
     }
 
     /** @return array<string, mixed> */

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\CsBot;
 
+use App\CsBot\Brain\Catalog;
 use App\CsBot\Brain\Claude;
 use App\CsBot\Brain\Prompt;
 use App\CsBot\Brain\ReplyGuard;
@@ -467,5 +468,62 @@ class DeskApiTest extends CsBotTestCase
         $this->api('GET', 'branches/purbalingga/posts', ['scope' => 'purbalingga', 'fresh' => 1])->assertOk();
         $this->assertSame(2, $this->tebar->postReads);
         $this->api('GET', 'branches/purbalingga/posts', ['scope' => 'tegal'])->assertStatus(404);
+    }
+
+    public function test_a_catalog_answer_shows_under_perlu_with_its_products(): void
+    {
+        $inbound = $this->comment('Bumper depan avanza ada kak?');
+        $inbound->close(Inbound::REPLIED);
+        Handoff::create(['inbound_id' => $inbound->id, 'branch_id' => $inbound->branch_id, 'reason' => 'kisaran_harga']);
+        $inbound->replies()->create([
+            'action' => Reply::BALAS, 'mode' => 'live', 'text' => 'Bumper Avanza Rp275.000 kak', 'sent_at' => now(),
+            'catalog_hits' => [['id' => 12, 'name' => 'BUMPER DEPAN ALUMINIUM COR AVANZA', 'price' => 275000]],
+        ]);
+        $plain = $this->comment('Buka jam berapa?');
+        $plain->close(Inbound::REPLIED);
+
+        $rows = $this->api('GET', 'inbound', ['scope' => '*'])->json('rows');
+
+        $this->assertSame([$inbound->id], array_column($rows, 'id'));
+        $this->assertSame('bot sudah memberi kisaran harga', $rows[0]['handoff']['label']);
+        $this->assertSame('BUMPER DEPAN ALUMINIUM COR AVANZA', $rows[0]['last']['catalog_hits'][0]['name']);
+        $this->assertSame(275000, $rows[0]['last']['catalog_hits'][0]['price']);
+
+        // CS finishes it: it leaves the queue.
+        $this->api('POST', 'inbound/'.$inbound->id.'/resolve', ['scope' => '*', 'actor' => 'Rina'])->assertOk();
+        $this->assertSame([], $this->api('GET', 'inbound', ['scope' => '*'])->json('rows'));
+    }
+
+    public function test_the_test_panel_returns_the_catalog_hits_and_the_handoff_of_an_answer(): void
+    {
+        Catalog::replace($this->branch, [['id' => 12, 'code' => null, 'name' => 'BUMPER DEPAN ALUMINIUM COR AVANZA', 'category' => 'Body', 'price' => 275000, 'in_stock' => true]]);
+        $this->claude->triage = [
+            'ditujukan_ke' => 'pitcar', 'nada' => 'serius', 'kategori' => 'produk', 'sembunyikan' => false,
+            'balasan_oper' => 'Admin lanjut bantu ya kak 🙏', 'alasan' => 'x',
+            'barang' => 'bumper depan', 'perlu_mobil' => true, 'mobil' => 'avanza', 'sudah_tanya_mobil' => false, 'tanya_mobil' => '',
+        ];
+        $this->claude->drafts['jawab_katalog'] = ['teks' => 'Bumper aluminium Avanza Rp275.000 kak. Model persisnya dicek admin ya 🙏', 'alasan' => 'x', 'yakin' => 0.9];
+
+        $answered = $this->api('POST', 'test', ['scope' => '*', 'branch' => 'purbalingga', 'text' => 'Bumper depan avanza ada?']);
+
+        $answered->assertOk()->assertJsonPath('action', Reply::BALAS)->assertJsonPath('handoff', 'bot sudah memberi kisaran harga')->assertJsonPath('catalog_hits.0.id', 12);
+
+        $this->claude->triage = ['ditujukan_ke' => 'pitcar', 'nada' => 'santai', 'kategori' => 'info', 'sembunyikan' => false, 'balasan_oper' => 'x', 'alasan' => 'x', 'barang' => '', 'perlu_mobil' => false, 'mobil' => '', 'sudah_tanya_mobil' => false, 'tanya_mobil' => ''];
+        $plain = $this->api('POST', 'test', ['scope' => '*', 'branch' => 'purbalingga', 'text' => 'Buka jam berapa?']);
+
+        $plain->assertOk()->assertJsonPath('catalog_hits', []);
+    }
+
+    public function test_review_focus_3_an_empty_catalog_brings_back_the_old_handoff(): void
+    {
+        Catalog::replace($this->branch, [['id' => 12, 'code' => null, 'name' => 'BUMPER DEPAN AVANZA', 'category' => 'Body', 'price' => 275000, 'in_stock' => true]]);
+        $this->api('PUT', 'branches/purbalingga/catalog', ['scope' => '*', 'items' => []])->assertOk();
+        $this->claude->triage = ['ditujukan_ke' => 'pitcar', 'nada' => 'serius', 'kategori' => 'harga_booking', 'sembunyikan' => false, 'balasan_oper' => 'Admin lanjut bantu ya kak 🙏', 'alasan' => 'tanya harga'];
+
+        $result = $this->api('POST', 'test', ['scope' => '*', 'branch' => 'purbalingga', 'text' => 'Bumper depan avanza berapa?']);
+
+        $schema = $this->claude->calls[0]['tool']['inputSchema'];
+        $this->assertNotContains('produk', $schema['properties']['kategori']['enum']);
+        $result->assertOk()->assertJsonPath('action', Reply::OPER)->assertJsonPath('handoff', 'harga atau booking');
     }
 }

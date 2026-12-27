@@ -35,6 +35,7 @@ class CsBotServiceProvider extends ServiceProvider
             Route::get('branches', [DeskController::class, 'branches']);
             Route::patch('branches/{slug}', [DeskController::class, 'updateBranch']);
             Route::put('branches/{slug}/knowledge', [DeskController::class, 'knowledge']);
+            Route::put('branches/{slug}/catalog', [DeskController::class, 'catalog']);
             Route::get('branches/{slug}/posts', [DeskController::class, 'posts']);
             // Each draft and each try-out is a paid model call, so these are throttled apart from the rest.
             Route::middleware('throttle:20,1')->group(function () {

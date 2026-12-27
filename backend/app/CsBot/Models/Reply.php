@@ -31,12 +31,12 @@ class Reply extends Model
 
     protected $fillable = [
         'inbound_id', 'action', 'category', 'text', 'reason', 'confidence', 'model',
-        'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'mode', 'sent_at', 'error', 'sent_by',
+        'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'mode', 'sent_at', 'error', 'sent_by', 'catalog_hits',
     ];
 
     protected function casts(): array
     {
-        return ['confidence' => 'float', 'sent_at' => 'datetime'];
+        return ['confidence' => 'float', 'sent_at' => 'datetime', 'catalog_hits' => 'array'];
     }
 
     public function inbound(): BelongsTo

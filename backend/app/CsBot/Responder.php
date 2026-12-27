@@ -256,7 +256,8 @@ class Responder
         $handoffReason = $decision['handoff'] ?? null;
         unset($decision['handoff']);
 
-        if ($action === Reply::OPER) {
+        // An answer that carries a handoff (a price range) is sent, and CS still follows up.
+        if ($action === Reply::OPER || ($action === Reply::BALAS && $handoffReason !== null)) {
             $this->handOff($inbound, (string) $handoffReason, trim(($decision['reason'] ?? '').' Pelanggan menulis: '.str($customerText)->squish()->limit(300)));
         }
 
@@ -324,14 +325,20 @@ class Responder
         $reply->update(['sent_at' => now()]);
         $inbound->close($done);
 
-        // Tebar's inbox only. A handed-off message stays open there: CS still has to answer it.
-        if ($reply->action === Reply::BALAS) {
+        // Tebar's inbox only. A handed-off message stays open there: CS still has to answer it,
+        // also when the bot answered first.
+        if ($reply->action === Reply::BALAS && ! $this->hasOpenHandoff($inbound)) {
             $this->quietly(fn () => $inbound->isComment()
                 ? $this->tebar->setCommentStatus($inbound->tebar_id, 'replied')
                 : $this->tebar->markConversationDone((string) $inbound->conversation_id));
         } elseif ($reply->action === Reply::SEMBUNYIKAN) {
             $this->quietly(fn () => $this->tebar->setCommentStatus($inbound->tebar_id, 'ignored'));
         }
+    }
+
+    private function hasOpenHandoff(Inbound $inbound): bool
+    {
+        return Handoff::where('inbound_id', $inbound->id)->whereNull('resolved_at')->exists();
     }
 
     private function handOff(Inbound $inbound, string $reason, ?string $summary): void
