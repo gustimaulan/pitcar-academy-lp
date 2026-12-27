@@ -199,6 +199,8 @@ class Desk
             'cs_whatsapp' => (string) $branch->cs_whatsapp,
             'shared_items' => count((array) $branch->shared_knowledge),
             'shared_at' => $branch->shared_knowledge_at?->toIso8601String(),
+            'catalog_count' => (int) $branch->catalog_count,
+            'catalog_at' => $branch->catalog_at?->toIso8601String(),
             'open' => Handoff::where('branch_id', $branch->id)->whereNull('resolved_at')->count(),
         ];
     }
@@ -273,6 +275,7 @@ class Desk
             'confidence' => $decision['confidence'] ?? null,
             'model' => $decision['model'] ?? null,
             'handoff' => $handoff === null ? null : (Handoff::REASON_LABELS[$handoff] ?? 'perlu bantuan'),
+            'catalog_hits' => $decision['catalog_hits'] ?? [],
             'target' => $result['read']['target'],
             'tone' => $result['read']['tone'],
             'min_confidence' => Settings::minConfidence(),
@@ -387,7 +390,7 @@ class Desk
         return match ($tab) {
             // Waiting for a person: handed over and still open, or a send that failed.
             'perlu' => $query->where(fn (Builder $q) => $q
-                ->where(fn (Builder $w) => $w->where('status', Inbound::HANDED_OFF)->whereHas('handoff', fn (Builder $h) => $h->whereNull('resolved_at')))
+                ->where(fn (Builder $w) => $w->whereIn('status', [Inbound::HANDED_OFF, Inbound::REPLIED, Inbound::DRAFTED])->whereHas('handoff', fn (Builder $h) => $h->whereNull('resolved_at')))
                 ->orWhere('status', Inbound::FAILED)),
             'draf' => $query->where('status', Inbound::DRAFTED),
             'dibalas' => $query->where('status', Inbound::REPLIED),
@@ -453,6 +456,7 @@ class Desk
             'sent_at' => $reply->sent_at?->toIso8601String(),
             'sent_by' => $reply->sent_by,
             'error' => $reply->error,
+            'catalog_hits' => $reply->catalog_hits ?? [],
             'at' => $reply->created_at?->toIso8601String(),
         ];
     }

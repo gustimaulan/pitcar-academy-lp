@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\CsBot;
 
+use App\CsBot\Brain\Catalog;
 use App\CsBot\Jobs\ProcessInbound;
 use App\CsBot\Models\Handoff;
 use App\CsBot\Models\Inbound;
@@ -557,5 +558,71 @@ class ResponderTest extends CsBotTestCase
 
         $this->assertStringContainsString('membalas story yang isinya tidak bisa kamu baca', $this->claude->calls[0]['messages'][0]['content']);
         $this->assertSame(Inbound::DRAFTED, $inbound->status);
+    }
+
+    // ---- catalog answers -------------------------------------------------
+
+    private function catalogAnswer(): void
+    {
+        Catalog::replace($this->branch, [
+            ['id' => 12, 'code' => null, 'name' => 'BUMPER DEPAN ALUMINIUM COR AVANZA', 'category' => 'Body', 'price' => 275000, 'in_stock' => true],
+        ]);
+        $this->branch->refresh();
+        $this->claude->triage = [
+            'ditujukan_ke' => 'pitcar', 'nada' => 'serius', 'kategori' => 'produk', 'sembunyikan' => false,
+            'balasan_oper' => 'Soal bumper depan, admin cabang lanjut bantu ya kak 🙏', 'alasan' => 'tanya harga bumper',
+            'barang' => 'bumper depan', 'perlu_mobil' => true, 'mobil' => 'avanza', 'sudah_tanya_mobil' => false, 'tanya_mobil' => '',
+        ];
+        $this->claude->drafts['jawab_katalog'] = [
+            'teks' => 'Untuk Avanza ada bumper aluminium Rp275.000. Tahun dan model persisnya dicek admin ya kak 🙏',
+            'alasan' => 'bumper Avanza tersedia', 'yakin' => 0.9,
+        ];
+    }
+
+    public function test_a_catalog_answer_is_sent_and_stays_in_the_cs_queue(): void
+    {
+        $this->live();
+        $this->catalogAnswer();
+        $admin = $this->admin();
+
+        $inbound = $this->handle($this->comment('Bumper depan avanza ada kak?'));
+
+        $this->assertSame(Inbound::REPLIED, $inbound->status);
+        $this->assertSame([['replyToComment', $inbound->tebar_id, $inbound->latestReply->text]], $this->tebar->calls);
+        $this->assertNotNull($inbound->latestReply->sent_at);
+        $this->assertSame([['id' => 12, 'name' => 'BUMPER DEPAN ALUMINIUM COR AVANZA', 'price' => 275000]], $inbound->latestReply->catalog_hits);
+        $this->assertSame('kisaran_harga', $inbound->handoff->reason);
+        $this->assertNull($inbound->handoff->resolved_at);
+        $this->assertStringContainsString('Bumper depan avanza ada kak?', (string) $inbound->handoff->summary);
+        $this->assertSame(1, $admin->notifications()->count());
+    }
+
+    public function test_a_catalog_answer_to_a_dm_does_not_close_the_conversation_in_tebar(): void
+    {
+        $this->live();
+        $this->catalogAnswer();
+
+        $inbound = $this->handle($this->dm('Bumper depan avanza ada kak?'));
+
+        $this->assertSame(Inbound::REPLIED, $inbound->status);
+        $this->assertSame([], $this->tebar->made('markConversationDone'));
+        $this->assertCount(1, $this->tebar->made('sendDm'));
+    }
+
+    public function test_the_customer_s_answer_to_the_car_question_is_answered_by_the_bot(): void
+    {
+        $this->live();
+        $this->catalogAnswer();
+
+        $inbound = $this->handle($this->dm('Avanza kak', [], [
+            ['direction' => 'in', 'text' => 'Bumper depan ada kak?'],
+            ['direction' => 'out', 'text' => 'Untuk mobil apa kak bumper depannya? Biar Mincar cek dulu ya 🙏'],
+            ['direction' => 'in', 'text' => 'Avanza kak'],
+        ]));
+
+        $this->assertNotSame('sudah_dioper', $inbound->skip_reason);
+        $this->assertSame(Inbound::REPLIED, $inbound->status);
+        $this->assertSame('kisaran_harga', $inbound->handoff->reason);
+        $this->assertStringContainsString('[Pitcar] Untuk mobil apa kak', $this->claude->calls[0]['messages'][0]['content']);
     }
 }

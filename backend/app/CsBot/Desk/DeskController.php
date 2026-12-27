@@ -2,6 +2,7 @@
 
 namespace App\CsBot\Desk;
 
+use App\CsBot\Brain\Catalog;
 use App\CsBot\Brain\Claude;
 use App\CsBot\Models\Branch;
 use App\CsBot\Models\Inbound;
@@ -120,6 +121,25 @@ class DeskController
         $branch->update(['shared_knowledge' => array_values($data['items']), 'shared_knowledge_at' => now()]);
 
         return response()->json($this->desk->branch($branch));
+    }
+
+    /** The Odoo catalog replaces the last one whole: a product no longer sold is gone here too. */
+    public function catalog(Request $request, string $slug): JsonResponse
+    {
+        $data = $request->validate([
+            'items' => ['present', 'array', 'max:5000'],
+            'items.*.id' => ['required', 'integer'],
+            'items.*.code' => ['nullable', 'string', 'max:64'],
+            'items.*.name' => ['required', 'string', 'max:300'],
+            'items.*.category' => ['nullable', 'string', 'max:200'],
+            'items.*.price' => ['required', 'integer', 'min:0'],
+            'items.*.in_stock' => ['required', 'boolean'],
+            'sent_at' => ['nullable'],
+        ]);
+        $branch = $this->branchOf($request, $slug);
+        Catalog::replace($branch, $data['items']);
+
+        return response()->json($this->desk->branch($branch->fresh()));
     }
 
     /** The branch's recent posts with their captions, read from Tebar. */

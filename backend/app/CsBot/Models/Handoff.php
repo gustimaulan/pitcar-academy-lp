@@ -17,6 +17,7 @@ class Handoff extends Model
         'media' => 'mengirim gambar, video, atau suara',
         'batas_per_jam' => 'batas balasan per jam tercapai',
         'ai_error' => 'AI sedang gangguan',
+        'kisaran_harga' => 'bot sudah memberi kisaran harga',
     ];
 
     protected $table = 'csbot_handoffs';

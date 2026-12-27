@@ -292,7 +292,7 @@ class FakeCsClaude extends Claude
 
     public function decide(array $system, array $messages, array $tool, string $model, int $maxTokens = 1000, string $effort = 'low'): array
     {
-        $this->calls[] = compact('system', 'messages', 'tool', 'model', 'effort');
+        $this->calls[] = compact('system', 'messages', 'tool', 'model', 'maxTokens', 'effort');
 
         if ($this->fail) {
             throw new RuntimeException('overloaded');
