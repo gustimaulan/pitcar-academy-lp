@@ -49,6 +49,19 @@
         .pa-ai-room-actions, .pa-ai-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: 0 .625rem .625rem; }
         .pa-ai-confirm p { width: 100%; font-size: .8125rem; }
         .pa-ai-rename { display: flex; flex-direction: column; gap: .375rem; padding: .5rem .625rem .625rem; }
+        .pa-ai-by { font-size: .75rem; color: var(--gray-500); }
+        .pa-ai-providers { display: inline-flex; gap: .25rem; padding: .25rem; border-radius: .625rem; background: var(--gray-100); }
+        .dark .pa-ai-providers { background: var(--gray-800); }
+        .pa-ai-guide { border: 1px solid var(--gray-200); border-radius: .75rem; }
+        .dark .pa-ai-guide { border-color: var(--gray-700); }
+        .pa-ai-guide > summary { display: flex; align-items: center; justify-content: space-between; min-height: 2.75rem; padding: .5rem 1rem; font-weight: 600; cursor: pointer; list-style: none; }
+        .pa-ai-guide > summary::-webkit-details-marker { display: none; }
+        .pa-ai-guide > summary::after { content: '+'; font-size: 1.125rem; color: var(--gray-500); }
+        .pa-ai-guide[open] > summary::after { content: '\2212'; }
+        .pa-ai-guide-body { display: grid; gap: 1rem; padding: 0 1rem 1rem; font-size: .875rem; line-height: 1.6; }
+        @media (min-width: 768px) { .pa-ai-guide-body { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        .pa-ai-guide h3 { font-weight: 600; margin-bottom: .375rem; }
+        .pa-ai-guide ol { list-style: decimal; padding-left: 1.125rem; display: grid; gap: .25rem; }
     </style>
 
     <div class="pa-ai-shell">
@@ -108,9 +121,42 @@
         @endif
         @unless ($this->enabled())
             <x-filament::callout color="warning" heading="AI belum aktif">
-                <x-slot name="description">Isi ANTHROPIC_API_KEY di .env server, lalu jalankan php artisan config:cache.</x-slot>
+                <x-slot name="description">Isi ANTHROPIC_API_KEY di .env server, atau kunci dan model GPT di Pengaturan, AI Pitcar Academy.</x-slot>
             </x-filament::callout>
         @endunless
+
+        <details class="pa-ai-guide" wire:ignore.self @if ($messages->isEmpty()) open @endif>
+            <summary>Panduan dan tutorial</summary>
+            <div class="pa-ai-guide-body">
+                <section>
+                    <h3>Bertanya data</h3>
+                    <ol>
+                        <li>Pilih Claude atau GPT di atas kotak pertanyaan, bila keduanya aktif.</li>
+                        <li>Tulis pertanyaan dengan rentang waktunya, misalnya "penjualan 7 hari terakhir dibanding minggu sebelumnya".</li>
+                        <li>Tekan Tanya. Jawaban muncul sendiri dalam 10 sampai 40 detik.</li>
+                        <li>Pakai Chat baru untuk topik lain supaya AI tidak tercampur konteks lama.</li>
+                    </ol>
+                </section>
+                <section>
+                    <h3>Membuat motion promosi</h3>
+                    <ol>
+                        <li>Sebutkan kelas, format (Reels atau Story 9:16, feed 4:5, persegi 1:1), latar (malam, kertas, atau merah), dan ajakan.</li>
+                        <li>Sebutkan situs atau nomor WhatsApp bila ingin tampil di kartu penutup; AI tidak mengarang kontak.</li>
+                        <li>AI mengambil nama kelas, harga, dan voucher dari data, lalu menulis caption di bawah judul Caption.</li>
+                        <li>Minta perubahan dengan bahasa biasa, misalnya "adegan kedua lebih singkat" atau "ganti latar kertas".</li>
+                    </ol>
+                </section>
+                <section>
+                    <h3>Memutar dan mengunduh</h3>
+                    <ol>
+                        <li>Motion berputar sendiri di jawaban. Pakai Jeda dan Dari awal untuk memeriksa teks dan harga.</li>
+                        <li>Tekan Unduh MP4 dan tunggu persentasenya selesai, biasanya beberapa detik sampai setengah menit.</li>
+                        <li>Unggah MP4 ke Instagram atau TikTok, lalu tempel caption dari jawaban.</li>
+                        <li>Pakai Chrome, Edge, atau Safari versi terbaru.</li>
+                    </ol>
+                </section>
+            </div>
+        </details>
 
         @if ($messages->isEmpty())
             <div class="pa-ai-turn">
@@ -136,13 +182,21 @@
                         @if ($message->status === \App\Models\AiMessage::PENDING)
                             <div class="pa-ai-muted" style="display: flex; align-items: center; gap: .5rem">
                                 <x-filament::loading-indicator class="h-4 w-4" />
-                                Membaca data dan menyusun jawaban. Biasanya 10 sampai 40 detik.
+                                Membaca data dan menyusun jawaban{{ $message->provider ? ' dengan '.\App\Services\Ai\AiSettings::label($message->provider) : '' }}. Biasanya 10 sampai 40 detik.
                             </div>
                         @elseif ($message->status === \App\Models\AiMessage::FAILED)
                             <p class="pa-ai-error">Jawaban gagal dibuat{{ $message->error ? ': '.$message->error : '.' }}</p>
                             <div><x-filament::button color="gray" size="sm" wire:click="retry({{ $message->id }})">Tanya ulang</x-filament::button></div>
                         @else
+                            @if ($message->motion)
+                                <div wire:ignore wire:key="motion-{{ $message->id }}" data-pa-motion="{{ json_encode($message->motion, JSON_UNESCAPED_UNICODE) }}">
+                                    <p class="pa-ai-muted">Memuat motion {{ \App\Filament\Pages\AiAssistant::motionSeconds($message->motion) }} detik: {{ \App\Filament\Pages\AiAssistant::motionWords($message->motion) }}</p>
+                                </div>
+                            @endif
                             <div class="pa-ai-a">{!! \App\Filament\Pages\AiAssistant::html($message->content) !!}</div>
+                            @if ($by = \App\Filament\Pages\AiAssistant::answeredBy($message))
+                                <span class="pa-ai-by">{{ $by }}</span>
+                            @endif
                         @endif
                     </div>
                 @endif
@@ -150,12 +204,23 @@
         </div>
 
         <form wire:submit="ask" class="pa-ai-form">
+            @php($options = $this->providerOptions())
+            @if (count($options) > 1)
+                <div class="pa-ai-row" style="justify-content: flex-start">
+                    <span class="pa-ai-who" id="pa-ai-provider-label">Dijawab oleh</span>
+                    <div class="pa-ai-providers" role="radiogroup" aria-labelledby="pa-ai-provider-label">
+                        @foreach ($options as $key => $label)
+                            <x-filament::button size="sm" :color="$this->provider === $key ? 'primary' : 'gray'" :outlined="$this->provider !== $key" role="radio" aria-checked="{{ $this->provider === $key ? 'true' : 'false' }}" wire:click="$set('provider', '{{ $key }}')">{{ $label }}</x-filament::button>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
             <label for="pa-ai-question" class="pa-ai-who">Pertanyaan</label>
             <x-filament::input.wrapper :valid="! $errors->has('question')">
                 <textarea id="pa-ai-question" wire:model="question" rows="3" maxlength="4000"
                     class="fi-input block w-full"
                     style="width: 100%; resize: vertical; min-height: 5rem; padding: .625rem .75rem"
-                    placeholder="Misalnya: berapa penjualan bulan ini dan dari mana pembelinya?"
+                    placeholder="Misalnya: berapa penjualan bulan ini, atau buat motion Reels promosi kelas AC"
                     x-on:keydown.meta.enter="$wire.ask()" x-on:keydown.ctrl.enter="$wire.ask()"
                     @disabled($pending || ! $this->enabled())></textarea>
             </x-filament::input.wrapper>

@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\AiAssistant;
 use App\Filament\Widgets\LeadsPerDayChart;
 use App\Filament\Widgets\LeadStatsOverview;
 use Filament\Http\Middleware\Authenticate;
@@ -12,6 +13,7 @@ use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -26,6 +28,8 @@ class AdminPanelProvider extends PanelProvider
         return $panel
             ->default()
             ->id('admin')
+            // The motion player (drawn from src/scripts/motion, bundled by npm run build:motion) is only needed on the AI page.
+            ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.motion-script'), scopes: [AiAssistant::class])
             ->path('admin')
             ->login()
             ->brandName('Pitcar Academy')

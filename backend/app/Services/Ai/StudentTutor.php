@@ -9,6 +9,8 @@ use App\Models\Lesson;
 use App\Models\LessonAttachment;
 use App\Models\Student;
 use Carbon\CarbonImmutable;
+use InvalidArgumentException;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -25,11 +27,32 @@ class StudentTutor
     /** At most this many class PDFs are attached. */
     private const MAX_FILES = 6;
 
-    public function __construct(private Claude $claude) {}
+    public function __construct(private Providers $providers) {}
 
     public function enabled(): bool
     {
-        return $this->claude->configured();
+        return $this->provider() !== null;
+    }
+
+    /** The AI chosen for students in the admin, or the other one when it has no key. */
+    public function provider(): ?string
+    {
+        return $this->providers->pick(AiSettings::studentProvider());
+    }
+
+    public function motionLimit(): int
+    {
+        return AiSettings::studentMotionLimit();
+    }
+
+    public function motionRemaining(Student $student): int
+    {
+        $since = CarbonImmutable::now(config('app.display_timezone'))->startOfDay()->utc();
+        $used = AiMessage::where('motion_at', '>=', $since)
+            ->whereHas('conversation', fn ($q) => $q->withTrashed()->where('student_id', $student->id))
+            ->count();
+
+        return max(0, $this->motionLimit() - $used);
     }
 
     public function limit(): int
@@ -93,15 +116,17 @@ class StudentTutor
             $titled = true;
         }
 
+        $provider = $this->provider() ?? 'claude';
+        $client = $this->providers->get($provider);
         $history = $conversation->messages()->where('status', AiMessage::DONE)->get();
         // Saved exactly as sent, so replaying the history keeps the cached prefix.
         $sent = ($lesson ? self::lessonNote($lesson) : '').$question;
         $asked = $conversation->messages()->create(['role' => 'user', 'content' => $sent]);
 
         try {
-            $reply = $this->claude->stream(
+            $reply = $client->stream(
                 $this->system($course),
-                $this->messages($course, $history, $sent),
+                $this->messages($course, $history, $sent, $client),
                 $onText,
             );
         } catch (Throwable $e) {
@@ -118,7 +143,39 @@ class StudentTutor
             ? 'Maaf, pertanyaan ini tidak bisa saya jawab. Coba tanyakan dengan cara lain, atau tanyakan di Diskusi kelas supaya dijawab tim.'
             : $reply->text;
 
-        return $conversation->messages()->create(['role' => 'assistant', 'content' => $text, ...$reply->usage()]);
+        return $conversation->messages()->create(['role' => 'assistant', 'content' => $text, 'provider' => $provider, 'model' => AiSettings::model($provider), ...$reply->usage()]);
+    }
+
+    /**
+     * A short explainer motion of one answer, saved on it. The question
+     * before it and the class outline go along so the motion stays on topic.
+     */
+    public function motion(AiMessage $answer): array
+    {
+        if ($answer->motion) {
+            return $answer->motion;
+        }
+
+        $conversation = $answer->conversation()->withTrashed()->firstOrFail();
+        $course = Course::findOrFail($conversation->course_id);
+        $question = $conversation->messages()->where('id', '<', $answer->id)->where('role', 'user')->latest('id')->first();
+        $provider = $this->provider() ?? throw new RuntimeException('AI Pitcar Academy belum aktif.');
+
+        $result = $this->providers->get($provider)->decide(
+            [...$this->system($course), ['type' => 'text', 'text' => MotionPlan::LESSON_RULES]],
+            [['role' => 'user', 'content' => 'Pertanyaan siswa: '.($question ? self::shown($question) : '-')."\n\nJawaban AI Pitcar Academy:\n".$answer->content]],
+            MotionPlan::tool('Rencana motion penjelasan untuk siswa.'),
+            null, 6000, 'low',
+        );
+
+        if ($result['input'] === null) {
+            throw new InvalidArgumentException('AI tidak bisa membuat motion dari jawaban ini.');
+        }
+
+        $plan = MotionPlan::clean($result['input']);
+        $answer->update(['motion' => $plan, 'motion_at' => now()]);
+
+        return $plan;
     }
 
     /** @return list<array<string, mixed>> */
@@ -136,20 +193,20 @@ class StudentTutor
     }
 
     /** @return list<array<string, mixed>> */
-    private function messages(Course $course, $history, string $sent): array
+    private function messages(Course $course, $history, string $sent, Claude|OpenAi $client): array
     {
         $messages = [];
         $first = true;
 
         foreach ($history as $m) {
             $messages[] = $m->role === 'user' && $first
-                ? ['role' => 'user', 'content' => [...$this->documents($course), ['type' => 'text', 'text' => $m->content]]]
+                ? ['role' => 'user', 'content' => [...$this->documents($course, $client), ['type' => 'text', 'text' => $m->content]]]
                 : ['role' => $m->role, 'content' => $m->content];
             $first = $first && $m->role !== 'user';
         }
 
         $messages[] = $first
-            ? ['role' => 'user', 'content' => [...$this->documents($course), ['type' => 'text', 'text' => $sent]]]
+            ? ['role' => 'user', 'content' => [...$this->documents($course, $client), ['type' => 'text', 'text' => $sent]]]
             : ['role' => 'user', 'content' => $sent];
 
         return $messages;
@@ -166,25 +223,25 @@ class StudentTutor
         return $message->role === 'user' ? preg_replace('/^\[Siswa sedang membuka video: [^\]]*\]\n\n/u', '', (string) $message->content) : (string) $message->content;
     }
 
-    /** The class PDFs as document blocks, the last one marking the cache point. */
-    private function documents(Course $course): array
+    /** The class PDFs as document blocks for this AI; for Claude the last one marks the cache point. */
+    private function documents(Course $course, Claude|OpenAi $client): array
     {
         $blocks = [];
 
         foreach (LessonAttachment::where('course_id', $course->id)->where('mime', 'application/pdf')->orderBy('id')->limit(self::MAX_FILES)->get() as $file) {
             try {
-                $id = $this->claude->fileId($file);
+                $block = $client->documentBlock($file);
             } catch (Throwable $e) {
                 report($e);
-                $id = null;
+                $block = null;
             }
 
-            if ($id !== null) {
-                $blocks[] = ['type' => 'document', 'source' => ['type' => 'file', 'fileID' => $id], 'title' => $file->name];
+            if ($block !== null) {
+                $blocks[] = $block;
             }
         }
 
-        if ($blocks !== []) {
+        if ($blocks !== [] && $client instanceof Claude) {
             $blocks[array_key_last($blocks)]['cacheControl'] = ['type' => 'ephemeral'];
         }
 

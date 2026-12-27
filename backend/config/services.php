@@ -105,6 +105,14 @@ return [
         'student_daily_limit' => (int) env('AI_STUDENT_DAILY_LIMIT', 20),
     ],
 
+    // GPT for the Academy AI. The key and model can also be saved from the admin (Pengaturan > AI Pitcar Academy).
+    'openai' => [
+        'key' => env('OPENAI_API_KEY'),
+        'base_url' => env('OPENAI_BASE_URL'),
+        'model' => env('OPENAI_MODEL', ''),
+        'student_motion_limit' => (int) env('AI_STUDENT_MOTION_LIMIT', 5),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

@@ -1,4 +1,5 @@
 import { api, apiStream, ApiError } from './api';
+import { mountMotion } from '../motion/player.js';
 
 type Lesson = { id: number; title: string };
 type Ref = { id: number; author: string; removed?: boolean };
@@ -16,7 +17,7 @@ type Post = {
   reported?: boolean;
 };
 type Page = { total: number; class_total: number; has_more: boolean; threads: Post[] };
-type Turn = { role: 'user' | 'assistant'; text: string };
+type Turn = { id?: number; role: 'user' | 'assistant'; text: string; motion?: Record<string, unknown> | null };
 type Room = { id: number; title: string | null; updated_at: string | null; message_count: number };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
@@ -506,8 +507,10 @@ export function mountTalk(root: HTMLElement, slug: string) {
     aiLeft.textContent = 'Memuat.';
     loadRooms();
     try {
-      const data = await api<{ enabled: boolean; limit: number; remaining: number; conversation_id: number | null; title: string | null; messages: Turn[] }>(aiPath);
+      const data = await api<{ enabled: boolean; limit: number; remaining: number; motion_limit?: number; motion_remaining?: number; conversation_id: number | null; title: string | null; messages: Turn[] }>(aiPath);
       aiEnabled = data.enabled;
+      motionLimit = data.motion_limit ?? 0;
+      motionLeft = data.motion_remaining ?? 0;
       // The chat used last opens again; an empty one is just a new chat.
       if (data.messages.length && current === null && opening === 0) {
         current = data.conversation_id;
@@ -533,6 +536,8 @@ export function mountTalk(root: HTMLElement, slug: string) {
 
   let limit = 0;
   let remaining = 0;
+  let motionLimit = 0;
+  let motionLeft = 0;
   function setLeft(left: number, max = limit) {
     remaining = left;
     limit = max;
@@ -567,6 +572,7 @@ export function mountTalk(root: HTMLElement, slug: string) {
         'Jelaskan ulang video ini dengan bahasa yang lebih sederhana.',
         'Apa kesalahan yang sering terjadi saat mengerjakan materi video ini?',
         'Buatkan 5 pertanyaan latihan dari video ini.',
+        'Jelaskan langkah kerja di video ini satu per satu, lalu buat motionnya.',
       ].map((text) => {
         const b = el('button', 'talk-suggest', text);
         b.type = 'button';
@@ -576,7 +582,7 @@ export function mountTalk(root: HTMLElement, slug: string) {
     );
   }
 
-  function turn(role: 'user' | 'assistant', text: string) {
+  function turn(role: 'user' | 'assistant', text: string, id?: number, motion?: Turn['motion']) {
     const li = el('li', 'talk-turn');
     li.append(el('p', 'talk-who', role === 'user' ? 'Kamu' : 'AI Pitcar Academy'));
     if (role === 'user') li.append(el('p', 'talk-question', text));
@@ -584,12 +590,53 @@ export function mountTalk(root: HTMLElement, slug: string) {
       const answer = el('div', 'talk-answer');
       answer.innerHTML = markdown(text);
       li.append(answer);
+      if (id) attachMotion(li, id, motion ?? null);
     }
     return li;
   }
 
+  /* Motion: a short animation of one answer, made on request and drawn in the page. */
+
+  function attachMotion(li: HTMLLIElement, id: number, motion: Turn['motion']) {
+    const box = el('div', 'talk-motion');
+    li.append(box);
+    if (motion) {
+      mountMotion(box, motion);
+      return;
+    }
+    if (motionLimit <= 0) return;
+    const button = el('button', 'talk-motion-ask', 'Lihat sebagai motion');
+    button.type = 'button';
+    const note = el('p', 'talk-motion-note');
+    note.hidden = true;
+    button.addEventListener('click', async () => {
+      if (motionLeft <= 0) {
+        note.textContent = `Jatah ${motionLimit} motion hari ini sudah habis. Bisa membuat lagi besok.`;
+        note.hidden = false;
+        return;
+      }
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+      button.textContent = 'Membuat motion. Biasanya 10 sampai 30 detik.';
+      note.hidden = true;
+      try {
+        const res = await api<{ motion: Record<string, unknown>; motion_remaining: number }>(`${aiPath}/messages/${id}/motion`, { method: 'POST' });
+        motionLeft = res.motion_remaining;
+        box.replaceChildren();
+        mountMotion(box, res.motion);
+      } catch (e) {
+        note.textContent = problem(e, 'Motion gagal dibuat. Coba lagi sebentar lagi.');
+        note.hidden = false;
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+        button.textContent = 'Lihat sebagai motion';
+      }
+    });
+    box.append(button, note);
+  }
+
   function showTurns(turns: Turn[]) {
-    log.replaceChildren(...turns.map((m) => turn(m.role, m.text)));
+    log.replaceChildren(...turns.map((m) => turn(m.role, m.text, m.id, m.motion)));
     log.hidden = turns.length === 0;
   }
 
@@ -915,6 +962,7 @@ export function mountTalk(root: HTMLElement, slug: string) {
     let failed: string | null = null;
     let gone = false;
     let room: Room | null = null;
+    let answerId = 0;
 
     try {
       await apiStream(aiPath, { question, lesson_id: lesson?.id ?? null, conversation_id: askedInto }, (event, data) => {
@@ -923,6 +971,7 @@ export function mountTalk(root: HTMLElement, slug: string) {
           if (!frame) frame = requestAnimationFrame(paint);
         } else if (event === 'done') {
           text = data.text;
+          answerId = data.id ?? 0;
           setLeft(data.remaining);
           room = data.conversation ?? null;
         } else if (event === 'error') {
@@ -951,6 +1000,7 @@ export function mountTalk(root: HTMLElement, slug: string) {
       if (log.hidden) renderSuggestions();
     } else {
       paint();
+      if (answerId) attachMotion(reply, answerId, null);
       if (room) {
         const saved: Room = room;
         if (saved.id !== askedInto) {
