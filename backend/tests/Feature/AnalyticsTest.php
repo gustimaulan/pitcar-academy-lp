@@ -350,7 +350,9 @@ class AnalyticsTest extends TestCase
         Livewire::test(SourcesTable::class, ['pageFilters' => ['range' => '30']])->assertSee('Facebook / Instagram');
         Livewire::test(CampaignsTable::class, ['pageFilters' => ['range' => '30']])->assertSee('AC November');
         Livewire::test(RevenueChart::class, ['pageFilters' => ['range' => '30']])->assertSee('Pendapatan per hari')->assertSee('Total Rp248.000');
-        Livewire::test(RevenueChart::class, ['pageFilters' => ['range' => 'custom', 'from' => now()->subDays(50)->toDateString(), 'until' => now()->toDateString()]])->assertSee('Total Rp397.000');
+        // The chart counts days in Jakarta time; a UTC "today" misses today's orders between 00:00 and 07:00 WIB.
+        $today = now('Asia/Jakarta');
+        Livewire::test(RevenueChart::class, ['pageFilters' => ['range' => 'custom', 'from' => $today->copy()->subDays(50)->toDateString(), 'until' => $today->toDateString()]])->assertSee('Total Rp397.000');
     }
 
     public function test_the_admin_connects_meta_from_the_panel(): void
