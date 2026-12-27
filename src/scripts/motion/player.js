@@ -1,6 +1,6 @@
 // The motion player, without a framework, so the class page (Astro) and the admin (Filament) share it:
 // a canvas preview that plays while on screen, Jeda/Putar, Dari awal, and Unduh MP4 made in the browser.
-import { FORMATS, LABELS, allText, drawFrame, stillTime, timeline } from './render.js'
+import { FORMATS, LABELS, allText, drawFrame, stampWordmark, stillTime, timeline } from './render.js'
 
 const PREVIEW_W = 540
 const STYLE_ID = 'pa-motion-style'
@@ -19,6 +19,7 @@ const CSS = `
 .pa-motion-error{margin:0;padding:.5rem .75rem;border-top:1px solid rgba(128,128,128,.4);font-size:.8125rem;color:#CC0000}
 .dark .pa-motion-error{color:#FF6464}
 @media (min-width:640px){.pa-motion-btn{min-height:2.25rem}}
+.pa-poster{max-width:24rem}
 @media (prefers-reduced-motion:reduce){.pa-motion-spin{animation:none!important}}
 @keyframes pa-motion-spin{to{transform:rotate(360deg)}}
 .pa-motion-spin{animation:pa-motion-spin 1s linear infinite}
@@ -29,6 +30,7 @@ const ICONS = {
   pause: '<path d="M8 5v14M16 5v14"/>',
   again: '<path d="M4 4v6h6"/><path d="M5.5 15a7 7 0 1 0 1.6-7.3L4 10"/>',
   down: '<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>',
+  image: '<path d="M4 5h16v14H4z"/><path d="m4 16 5-5 4 4 2-2 5 5"/><path d="M15 9h.01"/>',
   wait: '<path d="M12 3a9 9 0 1 0 9 9"/>',
 }
 const icon = (name, spin = false) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"${spin ? ' class="pa-motion-spin"' : ''}>${ICONS[name]}</svg>`
@@ -57,6 +59,18 @@ async function ensureFonts(fontBase) {
   await Promise.all(['600 40px "Barlow Condensed"', '700 40px "Barlow Condensed"', '500 40px "Inter Variable"', '600 40px "Inter Variable"'].map((f) => document.fonts.load(f).catch(() => null)))
 }
 
+function save(blob, name) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+}
+
+const pngOf = (canvas) => new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Gambar gagal dibuat.'))), 'image/png'))
+
 const fileName = (spec) => (spec.judul || 'motion').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'motion'
 
 /**
@@ -80,6 +94,7 @@ export function mountMotion(el, spec, options = {}) {
       <figcaption class="pa-motion-bar">
         <button type="button" class="pa-motion-btn" data-act="toggle" aria-pressed="false">${icon('play')}<span>Putar</span></button>
         <button type="button" class="pa-motion-btn" data-act="again">${icon('again')}<span>Dari awal</span></button>
+        <button type="button" class="pa-motion-btn" data-act="png">${icon('image')}<span>Unduh PNG</span></button>
         <button type="button" class="pa-motion-btn" data-act="download">${icon('down')}<span>Unduh MP4</span></button>
         <span class="pa-motion-meta">${LABELS[spec.format] || ''} · ${seconds} dtk</span>
       </figcaption>
@@ -129,6 +144,20 @@ export function mountMotion(el, spec, options = {}) {
     if (!playing) play()
     else draw()
   })
+  // The frame on screen, at full size: pause on the scene you want, then save it.
+  el.querySelector('[data-act="png"]').addEventListener('click', async () => {
+    error.hidden = true
+    try {
+      const full = document.createElement('canvas')
+      full.width = W
+      full.height = H
+      drawFrame(full.getContext('2d'), spec, tl, time < 0.3 ? stillTime(tl) : Math.min(time, tl.total), W, H)
+      save(await pngOf(full), `${fileName(spec)}.png`)
+    } catch (e) {
+      error.textContent = e?.message || 'Gambar gagal dibuat.'
+      error.hidden = false
+    }
+  })
   download.addEventListener('click', async () => {
     error.hidden = true
     download.disabled = true
@@ -138,13 +167,7 @@ export function mountMotion(el, spec, options = {}) {
     try {
       const { exportVideo } = await import('./export.js')
       const { blob, ext } = await exportVideo(spec, (p) => { label.textContent = `Membuat video ${Math.round(p * 100)}%` })
-      const a = document.createElement('a')
-      a.href = URL.createObjectURL(blob)
-      a.download = `${fileName(spec)}.${ext}`
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+      save(blob, `${fileName(spec)}.${ext}`)
     } catch (e) {
       error.textContent = e?.message || 'Video gagal dibuat.'
       error.hidden = false
@@ -170,4 +193,55 @@ export function mountMotion(el, spec, options = {}) {
     pause()
     observer?.disconnect()
   }
+}
+
+/**
+ * A poster from the image model, with the wordmark stamped when asked. The
+ * canvas is what gets downloaded, so the file matches what is on screen.
+ * spec: { src, logo, width, height, name, text }
+ */
+export function mountPoster(el, spec, options = {}) {
+  injectStyle()
+  const W = spec.width || 1024
+  const H = spec.height || 1024
+  el.innerHTML = `
+    <figure class="pa-motion pa-poster">
+      <div class="pa-motion-stage" style="aspect-ratio:${W} / ${H}">
+        <canvas width="${W}" height="${H}" role="img"></canvas>
+      </div>
+      <figcaption class="pa-motion-bar">
+        <button type="button" class="pa-motion-btn" data-act="png" disabled>${icon('down')}<span>Unduh PNG</span></button>
+        <span class="pa-motion-meta">Poster · ${W}x${H}</span>
+      </figcaption>
+      <p class="pa-motion-error" role="alert" hidden></p>
+    </figure>`
+  const canvas = el.querySelector('canvas')
+  canvas.setAttribute('aria-label', `Poster: ${spec.text || 'Pitcar Academy'}`)
+  const button = el.querySelector('[data-act="png"]')
+  const error = el.querySelector('.pa-motion-error')
+  const fail = (message) => {
+    error.textContent = message
+    error.hidden = false
+  }
+
+  const img = new Image()
+  img.decoding = 'async'
+  img.onload = async () => {
+    if (spec.logo) await ensureFonts(options.fontBase)
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(img, 0, 0, W, H)
+    if (spec.logo) stampWordmark(ctx, W, H)
+    button.disabled = false
+  }
+  img.onerror = () => fail('Poster tidak bisa dimuat. Muat ulang halaman.')
+  img.src = spec.src
+
+  button.addEventListener('click', async () => {
+    error.hidden = true
+    try {
+      save(await pngOf(canvas), `${spec.name || 'poster-pitcar-academy'}.png`)
+    } catch (e) {
+      fail(e?.message || 'Gambar gagal dibuat.')
+    }
+  })
 }

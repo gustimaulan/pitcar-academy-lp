@@ -3,7 +3,9 @@
 namespace App\Filament\Pages;
 
 use App\Jobs\AnswerAdminQuestion;
+use App\Jobs\GenerateAiImage;
 use App\Models\AiConversation;
+use App\Models\AiImage;
 use App\Models\AiMessage;
 use App\Services\Ai\AdminAssistant;
 use App\Services\Ai\AiSettings;
@@ -19,7 +21,8 @@ use UnitEnum;
  * Chat with AI Pitcar Academy about the business, with Claude or GPT picked
  * per question. The answer is written on the queue worker; the page polls
  * until it lands. An answer can carry a promo motion, drawn and exported to
- * MP4 in the browser by /js/motion/admin.js. Each admin keeps several chats
+ * MP4 in the browser by /js/motion/admin.js, and posters from the OpenAI
+ * image model, made on the worker; the page polls until they are done. Each admin keeps several chats
  * ("rooms"), listed beside the open one, that can be renamed or deleted.
  */
 class AiAssistant extends Page
@@ -82,7 +85,31 @@ class AiAssistant extends Page
 
     public function getSubheading(): ?string
     {
-        return 'Tanya soal penjualan, iklan, siswa, diskusi, dan masukan, atau minta motion promosi kelas. AI hanya membaca data; perubahan tetap dilakukan di menu admin.';
+        return 'Tanya soal penjualan, iklan, siswa, diskusi, dan masukan, atau minta poster dan motion promosi kelas. AI hanya membaca data; perubahan tetap dilakukan di menu admin.';
+    }
+
+    public function posterReady(): bool
+    {
+        return AiSettings::imageReady();
+    }
+
+    /** A failed poster is made again with the same brief. */
+    public function retryImage(int $id): void
+    {
+        $image = AiImage::whereKey($id)->where('status', AiImage::FAILED)
+            ->whereHas('message', fn ($q) => $q->where('conversation_id', $this->conversationId))->first();
+
+        if ($image && AiSettings::imageReady()) {
+            $image->update(['status' => AiImage::QUEUED, 'error' => null, 'created_at' => now()]);
+            GenerateAiImage::dispatch($image->id);
+        }
+    }
+
+    /** Answers or posters still being made keep the page polling. */
+    public function waiting(): bool
+    {
+        return $this->pending() || AiImage::whereIn('status', [AiImage::QUEUED, AiImage::RUNNING])
+            ->whereHas('message', fn ($q) => $q->where('conversation_id', $this->conversationId))->exists();
     }
 
     public function ask(): void
@@ -234,7 +261,9 @@ class AiAssistant extends Page
     /** @return Collection<int, AiMessage> */
     public function messages(): Collection
     {
-        return $this->conversation()->messages()->get();
+        AiImage::expireStale();
+
+        return $this->conversation()->messages()->with('images')->get();
     }
 
     /** @return list<string> */
@@ -246,6 +275,7 @@ class AiAssistant extends Page
             'Pertanyaan diskusi mana yang belum dijawab? Buatkan draf balasannya.',
             'Siswa kelas AC mana yang belum mulai menonton?',
             'Buat motion Reels promosi kelas online AC dengan harga dari data, ajakan Daftar sekarang.',
+            'Buat poster feed promosi kelas online AC dengan harga dari data, foto mekanik memeriksa AC mobil.',
         ];
     }
 

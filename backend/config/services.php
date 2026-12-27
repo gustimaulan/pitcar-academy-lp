@@ -111,6 +111,7 @@ return [
         'base_url' => env('OPENAI_BASE_URL'),
         'model' => env('OPENAI_MODEL', ''),
         'student_motion_limit' => (int) env('AI_STUDENT_MOTION_LIMIT', 5),
+        'image_model' => env('OPENAI_IMAGE_MODEL', ''),
     ],
 
     'postmark' => [

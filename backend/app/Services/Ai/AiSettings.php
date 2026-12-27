@@ -13,6 +13,8 @@ final class AiSettings
 {
     public const PROVIDERS = ['claude' => 'Claude', 'gpt' => 'GPT'];
 
+    public const IMAGE_QUALITIES = ['low' => 'Rendah (paling murah)', 'medium' => 'Sedang', 'high' => 'Tinggi (paling mahal)'];
+
     public static function openaiKey(): string
     {
         return (string) (AppSetting::secret('ai.openai_key') ?: config('services.openai.key'));
@@ -47,6 +49,30 @@ final class AiSettings
     public static function studentMotionLimit(): int
     {
         return max(0, (int) (AppSetting::get('ai.student_motion_limit') ?? config('services.openai.student_motion_limit', 5)));
+    }
+
+    public static function imageModel(): string
+    {
+        return trim((string) (AppSetting::get('ai.image_model') ?: config('services.openai.image_model')));
+    }
+
+    public static function imageQuality(): string
+    {
+        $quality = (string) AppSetting::get('ai.image_quality');
+
+        return array_key_exists($quality, self::IMAGE_QUALITIES) ? $quality : 'medium';
+    }
+
+    /** Posters per team member per day; 0 means no limit. */
+    public static function imageDailyLimit(): int
+    {
+        return max(0, (int) (AppSetting::get('ai.image_daily_limit') ?? 20));
+    }
+
+    /** Posters need the OpenAI key and an image model, whichever AI writes the answer. */
+    public static function imageReady(): bool
+    {
+        return self::openaiKey() !== '' && self::imageModel() !== '';
     }
 
     public static function label(?string $provider): string
