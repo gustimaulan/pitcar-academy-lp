@@ -10,8 +10,8 @@ use Throwable;
 /**
  * AI Pitcar Academy for the team: answers questions about sales, students,
  * discussions and feedback by reading the data through BusinessTools, with
- * Claude or GPT, and plans promo motion the page draws. It cannot change
- * anything.
+ * Claude or GPT, plans promo motion the page draws, and queues promo
+ * posters for the OpenAI image model. It cannot change anything.
  */
 class AdminAssistant
 {
@@ -39,7 +39,7 @@ class AdminAssistant
     {
         $conversation = $pending->conversation;
         $history = $conversation->messages()->where('id', '<', $pending->id)->where('status', AiMessage::DONE)->get()
-            ->map(fn (AiMessage $m) => ['role' => $m->role, 'content' => (string) $m->content.($m->motion ? "\n\n[Motion dibuat: {$m->motion['judul']}]" : '')])
+            ->map(fn (AiMessage $m) => ['role' => $m->role, 'content' => (string) $m->content.self::made($m)])
             ->values()->all();
         $provider = $this->provider($pending->provider) ?? 'claude';
         $motion = null;
@@ -48,8 +48,11 @@ class AdminAssistant
             $reply = $this->providers->get($provider)->runTools(
                 $this->system(),
                 $history,
-                [...$this->tools->definitions(), MotionPlan::tool('Membuat motion promosi (video pendek untuk Reels, TikTok, Story) yang digambar Pitcar Academy. Isi teks dan harga dari alat data.')],
-                function (string $name, array $input) use (&$motion) {
+                $this->toolList(),
+                function (string $name, array $input) use (&$motion, $pending, $conversation) {
+                    if ($name === 'buat_poster' && AiSettings::imageReady()) {
+                        return Posters::queue($pending, $conversation->user_id, $input);
+                    }
                     if ($name !== 'buat_motion') {
                         return $this->tools->run($name, $input);
                     }
@@ -61,7 +64,11 @@ class AdminAssistant
 
             $pending->update([
                 'status' => AiMessage::DONE,
-                'content' => $reply->refused() || trim($reply->text) === '' ? ($motion ? 'Motion sudah dibuat.' : 'Maaf, pertanyaan ini tidak bisa saya jawab.') : $reply->text,
+                'content' => $reply->refused() || trim($reply->text) === '' ? match (true) {
+                    $motion !== null => 'Motion sudah dibuat.',
+                    $pending->images()->exists() => 'Poster sedang dibuat.',
+                    default => 'Maaf, pertanyaan ini tidak bisa saya jawab.',
+                } : $reply->text,
                 'provider' => $provider,
                 'model' => AiSettings::model($provider),
                 'motion' => $motion,
@@ -80,9 +87,33 @@ class AdminAssistant
         $today = CarbonImmutable::now(config('app.display_timezone'))->translatedFormat('l, d F Y');
 
         return [
-            ['type' => 'text', 'text' => self::PERSONA."\n\n".MotionPlan::PROMO_RULES, 'cacheControl' => ['type' => 'ephemeral']],
+            ['type' => 'text', 'text' => self::PERSONA."\n\n".MotionPlan::PROMO_RULES."\n\n".(AiSettings::imageReady() ? Posters::RULES : Posters::OFF), 'cacheControl' => ['type' => 'ephemeral']],
             ['type' => 'text', 'text' => "Hari ini {$today} (WIB)."],
         ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function toolList(): array
+    {
+        return [
+            ...$this->tools->definitions(),
+            MotionPlan::tool('Membuat motion promosi (video pendek untuk Reels, TikTok, Story) yang digambar Pitcar Academy. Isi teks dan harga dari alat data.'),
+            ...(AiSettings::imageReady() ? [Posters::tool()] : []),
+        ];
+    }
+
+    /** What an earlier answer made, so a follow-up like "ganti latarnya" knows what it refers to. */
+    private static function made(AiMessage $message): string
+    {
+        $notes = [];
+        if ($message->motion) {
+            $notes[] = "[Motion dibuat: {$message->motion['judul']}]";
+        }
+        foreach ($message->images as $image) {
+            $notes[] = '[Poster dibuat: '.($image->text_in_image ?: str($image->prompt)->limit(60)).']';
+        }
+
+        return $notes ? "\n\n".implode("\n", $notes) : '';
     }
 
     public static function conversationFor(int $userId): AiConversation

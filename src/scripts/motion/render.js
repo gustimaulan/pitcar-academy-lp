@@ -378,6 +378,33 @@ export function drawFrame(ctx, spec, tl, t, W, H) {
   ctx.restore()
 }
 
+/**
+ * The PITCAR ACADEMY wordmark on a night plate in the bottom-left corner of a
+ * poster. Drawn here, not by the image model, so the spelling and type are exact.
+ */
+export function stampWordmark(ctx, W, H) {
+  const size = Math.round(Math.min(W, H) * 0.045)
+  const margin = Math.round(Math.min(W, H) * 0.04)
+  ctx.save()
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'
+  ctx.font = `700 ${size}px ${DISPLAY}`
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'left'
+  const a = ctx.measureText('PITCAR').width
+  const gap = size * 0.18
+  const b = ctx.measureText('ACADEMY').width
+  const padX = size * 0.6
+  const h = size * 1.7
+  const y = H - margin - h
+  ctx.fillStyle = '#0A0A0A'
+  ctx.fillRect(margin, y, a + gap + b + padX * 2, h)
+  ctx.fillStyle = '#FAFAF9'
+  ctx.fillText('PITCAR', margin + padX, y + h / 2 + size * 0.04)
+  ctx.fillStyle = SIGNAL
+  ctx.fillText('ACADEMY', margin + padX + a + gap, y + h / 2 + size * 0.04)
+  ctx.restore()
+}
+
 export const allText = (spec) => [
   ...(spec.adegan || []).flatMap((s) => s.teks.map((t) => t.isi)),
   spec.penutup?.logo ? 'Pitcar Academy' : '', spec.penutup?.ajakan, spec.penutup?.kontak,

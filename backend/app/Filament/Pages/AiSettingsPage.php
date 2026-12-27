@@ -9,6 +9,7 @@ use App\Services\Ai\OpenAi;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -52,6 +53,9 @@ class AiSettingsPage extends Page
             'student_provider' => AiSettings::studentProvider(),
             'admin_provider' => AiSettings::adminProvider(),
             'student_motion_limit' => AiSettings::studentMotionLimit(),
+            'image_model' => AiSettings::imageModel(),
+            'image_quality' => AiSettings::imageQuality(),
+            'image_daily_limit' => AiSettings::imageDailyLimit(),
         ]);
     }
 
@@ -96,6 +100,25 @@ class AiSettingsPage extends Page
                             ->helperText('Tim tetap bisa memilih Claude atau GPT per pertanyaan di halaman AI Pitcar Academy.')
                             ->required(),
                     ]),
+                Section::make('Poster (model gambar OpenAI)')
+                    ->description($this->posterStatus())
+                    ->columns(3)
+                    ->schema([
+                        TextInput::make('image_model')
+                            ->label('Model gambar')
+                            ->helperText('Nama model gambar persis seperti di akun OpenAI. Kosong: poster mati. Memakai kunci OpenAI di atas.')
+                            ->maxLength(80),
+                        Select::make('image_quality')
+                            ->label('Kualitas')
+                            ->options(AiSettings::IMAGE_QUALITIES)
+                            ->helperText('Makin tinggi makin tajam dan makin mahal per poster.')
+                            ->selectablePlaceholder(false)
+                            ->required(),
+                        TextInput::make('image_daily_limit')
+                            ->label('Maks. poster per orang per hari')
+                            ->helperText('0 berarti tanpa batas.')
+                            ->numeric()->minValue(0)->maxValue(200)->required(),
+                    ]),
                 Section::make('Motion siswa')
                     ->schema([
                         TextInput::make('student_motion_limit')
@@ -136,9 +159,22 @@ class AiSettingsPage extends Page
             }
         }
 
+        $imageModel = trim((string) ($data['image_model'] ?? ''));
+        if ($imageModel !== '' && ($imageModel !== AiSettings::imageModel() || $key !== '')) {
+            $why = app(OpenAi::class)->checkKey($key !== '' ? $key : AiSettings::openaiKey(), $imageModel);
+            if ($why !== null) {
+                Notification::make()->danger()->title('Model gambar belum disimpan')->body(str_replace('model GPT', 'model gambar', $why))->send();
+
+                return;
+            }
+        }
+
         if ($key !== '') {
             AppSetting::putSecret('ai.openai_key', $key);
         }
+        AppSetting::put('ai.image_model', $imageModel);
+        AppSetting::put('ai.image_quality', array_key_exists((string) $data['image_quality'], AiSettings::IMAGE_QUALITIES) ? $data['image_quality'] : 'medium');
+        AppSetting::put('ai.image_daily_limit', (string) max(0, (int) $data['image_daily_limit']));
         AppSetting::put('ai.openai_model', $model);
         AppSetting::put('ai.student_provider', $data['student_provider']);
         AppSetting::put('ai.admin_provider', $data['admin_provider']);
@@ -151,6 +187,15 @@ class AiSettingsPage extends Page
     private function claudeStatus(): string
     {
         return app(Claude::class)->configured() ? 'Siap. Model: '.AiSettings::claudeModel().'.' : 'Belum aktif: ANTHROPIC_API_KEY belum diisi.';
+    }
+
+    private function posterStatus(): string
+    {
+        return match (true) {
+            AiSettings::imageReady() => 'Siap. Model: '.AiSettings::imageModel().'. Tim bisa minta poster di halaman AI Pitcar Academy.',
+            AiSettings::openaiKey() === '' => 'Belum aktif: kunci OpenAI belum diisi.',
+            default => 'Belum aktif: model gambar belum diisi.',
+        };
     }
 
     private function gptStatus(): string

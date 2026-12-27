@@ -150,6 +150,24 @@ class OpenAi
         return $attachment->openai_file_id;
     }
 
+    /** One PNG from the image model, as bytes. */
+    public function image(string $model, string $prompt, string $size, string $quality): string
+    {
+        $response = $this->http()->timeout(240)->post('images/generations', [
+            'model' => $model, 'prompt' => $prompt, 'size' => $size, 'quality' => $quality, 'n' => 1,
+        ]);
+        $this->guard($response);
+
+        if ($b64 = $response->json('data.0.b64_json')) {
+            return (string) base64_decode($b64, true);
+        }
+        if ($url = $response->json('data.0.url')) {
+            return Http::timeout(60)->get($url)->throw()->body();
+        }
+
+        throw new RuntimeException('OpenAI tidak mengirim gambar.');
+    }
+
     /** Null when the key and model work, else why not, in words for the admin. */
     public function checkKey(string $key, string $model): ?string
     {

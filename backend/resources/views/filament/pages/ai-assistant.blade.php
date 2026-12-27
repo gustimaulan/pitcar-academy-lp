@@ -1,6 +1,6 @@
 <x-filament-panels::page>
     @php($messages = $this->messages())
-    @php($pending = $messages->contains('status', \App\Models\AiMessage::PENDING))
+    @php($pending = $this->waiting())
     @php($rooms = $this->rooms())
     @php($current = $rooms->firstWhere('id', $this->conversationId))
 
@@ -138,20 +138,21 @@
                     </ol>
                 </section>
                 <section>
-                    <h3>Membuat motion promosi</h3>
+                    <h3>Membuat poster dan motion</h3>
                     <ol>
-                        <li>Sebutkan kelas, format (Reels atau Story 9:16, feed 4:5, persegi 1:1), latar (malam, kertas, atau merah), dan ajakan.</li>
-                        <li>Sebutkan situs atau nomor WhatsApp bila ingin tampil di kartu penutup; AI tidak mengarang kontak.</li>
-                        <li>AI mengambil nama kelas, harga, dan voucher dari data, lalu menulis caption di bawah judul Caption.</li>
-                        <li>Minta perubahan dengan bahasa biasa, misalnya "adegan kedua lebih singkat" atau "ganti latar kertas".</li>
+                        <li>Poster: sebutkan kelas, ukuran (persegi, potret, atau lanskap), dan suasana foto, misalnya "mekanik memeriksa AC mobil". Poster muncul sekitar satu menit kemudian.</li>
+                        <li>Motion: sebutkan kelas, format (Reels atau Story 9:16, feed 4:5, persegi 1:1), latar (malam, kertas, atau merah), dan ajakan.</li>
+                        <li>AI mengambil nama kelas, harga, dan voucher dari data, lalu menulis caption di bawah judul Caption. Situs atau nomor WhatsApp hanya tampil bila kamu menyebutnya.</li>
+                        <li>Minta perubahan dengan bahasa biasa, misalnya "ganti fotonya bengkel malam" atau "adegan kedua lebih singkat".</li>
                     </ol>
                 </section>
                 <section>
                     <h3>Memutar dan mengunduh</h3>
                     <ol>
-                        <li>Motion berputar sendiri di jawaban. Pakai Jeda dan Dari awal untuk memeriksa teks dan harga.</li>
-                        <li>Tekan Unduh MP4 dan tunggu persentasenya selesai, biasanya beberapa detik sampai setengah menit.</li>
-                        <li>Unggah MP4 ke Instagram atau TikTok, lalu tempel caption dari jawaban.</li>
+                        <li>Periksa ejaan teks dan harga di poster. Bila salah, tekan Buat ulang atau minta poster baru dengan teks yang benar.</li>
+                        <li>Poster: tekan Unduh PNG. Wordmark Pitcar Academy sudah tertempel di pojok kiri bawah.</li>
+                        <li>Motion: pakai Jeda untuk memilih adegan, lalu Unduh PNG untuk gambar diam, atau Unduh MP4 untuk videonya.</li>
+                        <li>Unggah ke Instagram atau TikTok, lalu tempel caption dari jawaban.</li>
                         <li>Pakai Chrome, Edge, atau Safari versi terbaru.</li>
                     </ol>
                 </section>
@@ -193,6 +194,24 @@
                                     <p class="pa-ai-muted">Memuat motion {{ \App\Filament\Pages\AiAssistant::motionSeconds($message->motion) }} detik: {{ \App\Filament\Pages\AiAssistant::motionWords($message->motion) }}</p>
                                 </div>
                             @endif
+                            @foreach ($message->images as $image)
+                                @if ($image->status === \App\Models\AiImage::DONE)
+                                    @php([$w, $h] = $image->dimensions())
+                                    <div wire:ignore wire:key="poster-{{ $image->id }}" data-pa-poster="{{ json_encode(['src' => route('ai-images.show', $image), 'logo' => $image->use_logo, 'width' => $w, 'height' => $h, 'name' => 'poster-pitcar-academy-'.$image->id, 'text' => $image->text_in_image ?: 'Poster Pitcar Academy'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}">
+                                        <p class="pa-ai-muted">Memuat poster: {{ $image->text_in_image }}</p>
+                                    </div>
+                                @elseif ($image->waiting())
+                                    <div class="pa-ai-muted" style="display: flex; align-items: center; gap: .5rem">
+                                        <x-filament::loading-indicator class="h-4 w-4" />
+                                        Membuat poster{{ $image->text_in_image ? ' "'.$image->text_in_image.'"' : '' }}. Biasanya sekitar satu menit.
+                                    </div>
+                                @else
+                                    <p class="pa-ai-error">Poster gagal dibuat{{ $image->error ? ': '.$image->error : '.' }}</p>
+                                    @if ($this->posterReady())
+                                        <div><x-filament::button color="gray" size="sm" wire:click="retryImage({{ $image->id }})">Buat ulang</x-filament::button></div>
+                                    @endif
+                                @endif
+                            @endforeach
                             <div class="pa-ai-a">{!! \App\Filament\Pages\AiAssistant::html($message->content) !!}</div>
                             @if ($by = \App\Filament\Pages\AiAssistant::answeredBy($message))
                                 <span class="pa-ai-by">{{ $by }}</span>
